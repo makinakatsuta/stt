@@ -11,8 +11,10 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os/exec"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -38,15 +40,54 @@ func staticHandler() http.Handler {
 	})
 }
 
-// アップグレーダーの設定。許容するオリジンをすべて許可します（開発・LAN用）。
-// NOTE: インターネット公開時は r.Header.Get("Origin") を検証し、
-// 許可するオリジンを明示的に制限してください（CSRF対策）。
+// officialOrigins は公式配信サイトのオリジンです（サーバーアドレス指定でLANサーバーへ接続する場合）。
+var officialOrigins = map[string]bool{
+	"https://soundtabletennis.com":     true,
+	"https://www.soundtabletennis.com": true,
+}
+
+// isAllowedOrigin はWebSocket接続元のOriginを検証します。
+// 無関係な外部サイトが利用者のローカルサーバーへ接続することを防ぎつつ、
+// 同一ホスト・localhost・LAN内アドレス・公式サイトからの接続は許可します。
+func isAllowedOrigin(r *http.Request) bool {
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true // ブラウザ以外のクライアント（Originヘッダーなし）
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+		return false
+	}
+	if officialOrigins[strings.ToLower(u.Scheme+"://"+u.Host)] {
+		return true
+	}
+	if strings.EqualFold(u.Host, r.Host) {
+		return true
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasSuffix(host, ".local") {
+		return true
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
+	}
+	return false
+}
+
+// isClientMessageAllowed はクライアントから受け付けるメッセージ種別を制限します。
+// "error" "init" などサーバー専用の種別を相手へ偽装送信させないための許可リストです。
+func isClientMessageAllowed(msgType string) bool {
+	switch msgType {
+	case "action", "ping":
+		return true
+	}
+	return false
+}
+
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
-	CheckOrigin: func(r *http.Request) bool {
-		return true // 開発・LAN環境用: すべてのオリジンを許可
-	},
+	CheckOrigin:     isAllowedOrigin,
 }
 
 // Client は接続された個々のプレイヤーを表します。
@@ -427,6 +468,10 @@ func (c *Client) readPump() {
 		// メッセージをパースして送信者IDを埋め込む
 		var msg Message
 		if err := json.Unmarshal(message, &msg); err == nil {
+			if !isClientMessageAllowed(msg.Type) {
+				log.Printf("Dropped disallowed message type %q from %s", msg.Type, c.id)
+				continue
+			}
 			msg.Sender = c.id
 			rawMsg, err := json.Marshal(msg)
 			if err == nil {

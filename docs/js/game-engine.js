@@ -885,7 +885,12 @@ export class GameEngine {
     if (spinner) spinner.classList.add('spinner-error');
 
     // メッセージを表示
-    msgEl.innerHTML = message.replace(/\n/g, '<br>');
+    // サーバー由来の文字列をHTMLとして解釈しない（XSS対策）。改行だけ<br>要素で表す。
+    msgEl.textContent = '';
+    String(message).split('\n').forEach((line, index) => {
+      if (index > 0) msgEl.appendChild(document.createElement('br'));
+      msgEl.appendChild(document.createTextNode(line));
+    });
     box.classList.remove('hidden');
 
     // カウントダウン

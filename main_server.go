@@ -3,12 +3,14 @@
 package main
 
 import (
+	"crypto/rand"
 	"embed"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"io/fs"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -88,6 +90,21 @@ var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
 	CheckOrigin:     isAllowedOrigin,
+}
+
+// reconnectGrace は切断した選手の再接続を待つ時間です（テストでは短くします）。
+var reconnectGrace = 5 * time.Second
+
+// reconnectCountdownSeconds はクライアントに表示させる再接続待ちの秒数です。
+func reconnectCountdownSeconds() int {
+	return int(math.Ceil(reconnectGrace.Seconds()))
+}
+
+// newClientID はサーバー側で割り当てる、推測できない一意のIDを生成します。
+// 時刻ベースのIDは、Windowsでは時計の刻みが粗く同時接続で重複し、
+// 推測もしやすいため使わない（再接続時のなりすまし対策）。
+func newClientID() string {
+	return "sv-" + rand.Text()
 }
 
 // Client は接続された個々のプレイヤーを表します。
@@ -191,17 +208,19 @@ func (r *Room) Run() {
 			// クライアントが指定してきたIDは上書きされる。
 			// これにより、切断済みプレイヤーのIDを第三者が詐称して
 			// セッションを乗っ取るリスクを低減する。
-			client.id = fmt.Sprintf("sv-%d", time.Now().UnixNano())
+			client.id = newClientID()
 
 			// --- Feature #15: 観戦者モード ---
-			// 部屋に既に2人の選手がいる場合は観戦者として参加
-			if len(r.players) >= 2 {
+			// 選手枠（接続中＋再接続待ち）が2つとも埋まっている場合は観戦者として参加。
+			// 再接続待ちの選手の枠を、新しく来た人が奪わないようにする。
+			if len(r.players)+len(r.disconnectedPlayers) >= 2 {
 				// 観戦者数の上限チェック（最大5名）
 				if len(r.observers) >= 5 {
 					log.Printf("Room %s observer slots full. Rejecting Observer %s", r.id, client.id)
 					errPayload, _ := json.Marshal(map[string]string{"message": "Observer slots full"})
 					client.send <- mustMarshal(Message{Type: "error", Sender: "server", Payload: errPayload})
-					client.conn.Close()
+					// 送信チャネルを閉じると、writePump がエラーを送り終えてから接続を閉じる
+					close(client.send)
 					r.mu.Unlock()
 					continue
 				}
@@ -232,6 +251,11 @@ func (r *Room) Run() {
 				// 役割の割り当て (空いている役割を割り当てる)
 				role1Taken := false
 				for _, p := range r.players {
+					if p.role == 1 {
+						role1Taken = true
+					}
+				}
+				for _, p := range r.disconnectedPlayers {
 					if p.role == 1 {
 						role1Taken = true
 					}
@@ -270,7 +294,8 @@ func (r *Room) Run() {
 				log.Printf("Room %s is full (currently %d players). Rejecting Player %s", r.id, len(r.players), client.id)
 				errPayload, _ := json.Marshal(map[string]string{"message": "Room is full"})
 				client.send <- mustMarshal(Message{Type: "error", Sender: "server", Payload: errPayload})
-				client.conn.Close()
+				// 送信チャネルを閉じると、writePump がエラーを送り終えてから接続を閉じる
+				close(client.send)
 			}
 			r.mu.Unlock()
 
@@ -291,13 +316,13 @@ func (r *Room) Run() {
 				// プレイヤーを切断済みマップへ移動（まだ削除しない）
 				r.disconnectedPlayers[client.id] = client
 				delete(r.players, client.id)
-				log.Printf("Player %s disconnected from room %s. Waiting 5s for reconnect...", client.id, r.id)
+				log.Printf("Player %s disconnected from room %s. Waiting %v for reconnect...", client.id, r.id, reconnectGrace)
 
 				// 残っている相手プレイヤーに切断を通知（カウントダウン付き）
 				for _, p := range r.players {
 					discPayload, _ := json.Marshal(map[string]interface{}{
 						"message":   "Opponent disconnected",
-						"countdown": 5,
+						"countdown": reconnectCountdownSeconds(),
 					})
 					select {
 					case p.send <- mustMarshal(Message{Type: "opponent_disconnected", Sender: "server", Payload: discPayload}):
@@ -308,7 +333,7 @@ func (r *Room) Run() {
 				for _, obs := range r.observers {
 					discPayload, _ := json.Marshal(map[string]interface{}{
 						"message":   "Player disconnected",
-						"countdown": 5,
+						"countdown": reconnectCountdownSeconds(),
 					})
 					select {
 					case obs.send <- mustMarshal(Message{Type: "opponent_disconnected", Sender: "server", Payload: discPayload}):
@@ -318,7 +343,7 @@ func (r *Room) Run() {
 
 				// 5秒後のタイムアウト処理
 				disconnectedClientId := client.id
-				timer := time.AfterFunc(5*time.Second, func() {
+				timer := time.AfterFunc(reconnectGrace, func() {
 					r.mu.Lock()
 					defer r.mu.Unlock()
 
@@ -373,6 +398,11 @@ func (r *Room) Run() {
 
 				// それ以外は部屋内の全プレイヤーに転送 (送信者以外)
 				r.mu.Lock()
+				// 選手として登録されていない送信者（参加を拒否された接続など）は転送しない
+				if _, isPlayer := r.players[msg.Sender]; !isPlayer {
+					r.mu.Unlock()
+					continue
+				}
 				for id, p := range r.players {
 					if id != msg.Sender {
 						select {
@@ -460,8 +490,13 @@ func (c *Client) readPump() {
 			break
 		}
 
+		// id と role は部屋のイベントループが登録時に書き換えるため、ロックして読む。
+		c.room.mu.Lock()
+		senderID, role := c.id, c.role
+		c.room.mu.Unlock()
+
 		// --- Feature #15: 観戦者はメッセージを送信できない（ドロップ） ---
-		if c.role == 3 {
+		if role == 3 {
 			continue
 		}
 
@@ -469,10 +504,10 @@ func (c *Client) readPump() {
 		var msg Message
 		if err := json.Unmarshal(message, &msg); err == nil {
 			if !isClientMessageAllowed(msg.Type) {
-				log.Printf("Dropped disallowed message type %q from %s", msg.Type, c.id)
+				log.Printf("Dropped disallowed message type %q from %s", msg.Type, senderID)
 				continue
 			}
-			msg.Sender = c.id
+			msg.Sender = senderID
 			rawMsg, err := json.Marshal(msg)
 			if err == nil {
 				c.room.broadcast <- rawMsg

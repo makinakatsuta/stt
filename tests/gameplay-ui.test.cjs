@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { engineSource, engineScript } = require('./helpers/load-engine.cjs');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const html = fs.readFileSync('docs/index.html', 'utf8');
@@ -20,7 +21,7 @@ const context = vm.createContext({ document, Date, narrator: { speak(text) {
   assert.equal(elements.get('serve-selection').hidden, true, 'hide selection before play');
 } } });
 vm.runInContext(fs.readFileSync('docs/js/constants.js', 'utf8').replace(/export \{[^}]+\};/, '') + '\n' +
-  fs.readFileSync('docs/js/game-engine.js', 'utf8').replace(/^import .*;\r?\n/gm, '').replace('export class', 'class') +
+  engineScript() +
   '\nglobalThis.Engine = GameEngine;', context);
 const g = Object.create(context.Engine.prototype);
 Object.assign(g, { state: 'SERVE_SELECT', mode: 'online', role: 1, serverRole: 1,

@@ -207,20 +207,25 @@ async function captureChrome(page, filename, fullPage = false) {
 (async () => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const browser = await chromium.launch({ executablePath: process.env.STT_BROWSER || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
-  const page = await browser.newPage({ hasTouch: true });
   const errors = [];
-  page.on('pageerror', err => errors.push(err.message));
   const url = 'http://127.0.0.1:' + server.address().port;
+  // ゲームを開き、CPU戦を始めた直後にループを止めた状態にする。
+  const openGame = async (options = {}) => {
+    const gamePage = await browser.newPage({ hasTouch: true, ...options });
+    gamePage.on('pageerror', err => errors.push(err.message));
+    await gamePage.goto(url);
+    await gamePage.waitForFunction(() => window.gameEngine);
+    await gamePage.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' });
+    await gamePage.selectOption('#select-speech-mode', 'screen-reader');
+    await gamePage.click('#btn-enable-audio');
+    await gamePage.click('#btn-mode-cpu');
+    await gamePage.click('#btn-diff-normal');
+    await gamePage.evaluate(() => { gameEngine.stopLoop(); gameEngine.clearGameplayTasks(); });
+    return gamePage;
+  };
   let cases = 0, zoomCases = 0;
+  const page = await openGame();
   try {
-    await page.goto(url);
-    await page.waitForFunction(() => window.gameEngine);
-    await page.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' });
-    await page.selectOption('#select-speech-mode', 'screen-reader');
-    await page.click('#btn-enable-audio');
-    await page.click('#btn-mode-cpu');
-    await page.click('#btn-diff-normal');
-    await page.evaluate(() => { gameEngine.stopLoop(); gameEngine.clearGameplayTasks(); });
     if (!process.env.STT_LAYOUT_TOUCH_ONLY) {
     if (!process.env.STT_LAYOUT_ZOOM_ONLY) {
     for (const [width, height] of viewports) for (const size of sizes) for (const palette of palettes) {
@@ -265,8 +270,12 @@ async function captureChrome(page, filename, fullPage = false) {
     await inspect(page, 'native keyboard select');
     }
     // Browser zoom reflow equivalents: 1280x720 at 200% and 400%.
+    // Open each size in a fresh page. In headless Chrome 158, after an emulated
+    // 1280x720 -> 320x180 resize of an already-open page, mouse-wheel input no longer
+    // scrolls the fixed pause menu (opening the page at 320x180 scrolls correctly).
+    // Resizing the shared page would test the viewport emulator, not the layout.
     for (const [width, height] of [[640, 360], [320, 180]]) {
-      await page.setViewportSize({ width, height });
+      const page = await openGame({ viewport: { width, height } });
       for (const size of sizes) for (const palette of palettes) {
         await page.evaluate(() => gameEngine.changeScreen('welcome'));
         await page.selectOption('#select-text-size', size);
@@ -282,6 +291,7 @@ async function captureChrome(page, filename, fullPage = false) {
         await page.evaluate(() => { gameEngine.stopLoop(); gameEngine.clearGameplayTasks(); });
         zoomCases++;
       }
+      await page.close();
     }
     }
     // Chrome's real default browser zoom, independent of the app's text setting.

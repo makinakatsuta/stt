@@ -1,4 +1,5 @@
 // Quantitative integration simulation. Run from the repository root.
+const { engineSource, engineScript } = require('./helpers/load-engine.cjs');
 // 4 independent seed streams, 50 best-of-three matches each, per difficulty.
 // The policy sees only delayed current x/y/direction, never shot plans or future
 // positions. 300ms sensory delay, 200ms observations, half-speed tilt movement,
@@ -23,7 +24,7 @@ const ctx = vm.createContext({Math:Object.assign(Object.create(Math),{random}),
   Date:{now:()=>now}, window:{}, document:{getElementById:()=>null},
   sounds:quiet, narrator:quiet, console:{debug(){},error(e){throw e;}}});
 vm.runInContext(read('docs/js/constants.js').replace(/export \{[^}]+\};/,'')+'\n'+
-  read('docs/js/game-engine.js').replace(/^import .*;\r?\n/gm,'').replace('export class','class')+
+  engineScript(read)+
   '\nglobalThis.Engine=GameEngine;',ctx);
 function game(difficulty) {
   const g=Object.create(ctx.Engine.prototype);

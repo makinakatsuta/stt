@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { engineSource, engineScript } = require('./helpers/load-engine.cjs');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const calls = [];
@@ -11,7 +12,7 @@ const context = vm.createContext({ document, window: {}, Date, Math,
   sounds: new Proxy({}, { get: () => () => {} }),
   narrator: { speak: (...args) => calls.push(args), testSpeech: () => calls.push(['testSpeech']), stop() {} }, console });
 vm.runInContext(fs.readFileSync('docs/js/constants.js', 'utf8').replace(/export \{[^}]+\};/, '') + '\n' +
-  fs.readFileSync('docs/js/game-engine.js', 'utf8').replace(/^import .*;\r?\n/gm, '').replace('export class', 'class') +
+  engineScript() +
   '\nglobalThis.Engine = GameEngine;', context);
 function game(mode, role, serverRole) {
   const g = Object.create(context.Engine.prototype);
@@ -86,7 +87,7 @@ assert.equal((html.match(/role="application"/g) || []).length, 1);
 assert.ok(html.match(/id="game-input-area"[^>]*role="application"/));
 console.log('Passed action labels, focus preservation and accessible markup.');
 // Bind and activate the real test-button listener. Its only effect is one call.
-const source = fs.readFileSync('docs/js/game-engine.js', 'utf8');
+const source = engineSource();
 let click;
 elements.set('btn-test-speech', { addEventListener(type, listener) {
   assert.equal(type, 'click'); click = listener;

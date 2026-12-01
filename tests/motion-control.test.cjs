@@ -1,7 +1,8 @@
 const assert = require('node:assert/strict');
+const { engineSource, engineScript } = require('./helpers/load-engine.cjs');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync(require('node:path').join(__dirname, '../docs/js/game-engine.js'), 'utf8');
+const source = engineSource();
 const start = source.indexOf('  handleDeviceMotion(event) {');
 assert.ok(start >= 0);
 const method = source.slice(start, source.indexOf('\n  /**', start));

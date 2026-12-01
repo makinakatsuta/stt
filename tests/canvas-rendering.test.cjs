@@ -1,10 +1,11 @@
 const assert = require('node:assert/strict');
+const { engineSource, engineScript } = require('./helpers/load-engine.cjs');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const document = { documentElement: { dataset: {} } };
 const context = vm.createContext({ document });
 vm.runInContext(fs.readFileSync('docs/js/constants.js', 'utf8').replace(/export \{[^}]+\};/, '') + '\n' +
-  fs.readFileSync('docs/js/game-engine.js', 'utf8').replace(/^import .*;\r?\n/gm, '').replace('export class', 'class') +
+  engineScript() +
   '\nglobalThis.Engine = GameEngine;', context);
 const palettes = { default: ['#164854', '#ffffff'], 'white-on-black': ['#000000', '#ffffff'],
   'black-on-white': ['#ffffff', '#000000'], 'yellow-on-black': ['#000000', '#ffff00'] };

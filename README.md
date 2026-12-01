@@ -141,7 +141,11 @@ GoとJavaScriptで開発しています。
 | パス | 内容 |
 |---|---|
 | `docs/` | ブラウザ版の画面・スクリプト・音源（GitHub Pagesで公開） |
-| `docs/js/game-engine.js` | ゲーム本体（描画・入力・審判・オンライン同期） |
+| `docs/js/game-engine.js` | ゲーム本体（初期化・画面切り替え・キー入力・中断・ゲームループ） |
+| `docs/js/engine-rules.js` | 試合の進行（サーブの手順・得点・試合終了） |
+| `docs/js/engine-physics.js` | 物理計算とCPUの動き（JS版。WASMが使えるときは `main.wasm` を優先） |
+| `docs/js/engine-tuning.js` | 難易度ごとの調整値 |
+| `docs/js/engine-render.js`／`engine-motion.js`／`engine-network.js` | 画面描画／スマートフォンの傾き操作／オンライン対戦の受信処理 |
 | `docs/js/sound-system.js`／`speech-system.js` | 効果音／音声案内 |
 | `main_wasm.go` → `docs/main.wasm` | 物理計算（Go→WebAssembly） |
 | `main_server.go` | Windows版サーバー（画面の配信とオンライン対戦用WebSocket） |

@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"embed"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -19,11 +20,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gorilla/websocket"
 )
 
-const appVersion = "3.31.59"
+const appVersion = "3.31.60"
 
 //go:embed docs/*.html docs/support/*.html docs/*.css docs/app.js docs/wasm_exec.js docs/main.wasm docs/js/*.js docs/sounds/*.m4a LICENSE
 var bundledAssets embed.FS
@@ -93,7 +96,7 @@ var upgrader = websocket.Upgrader{
 }
 
 // reconnectGrace は切断した選手の再接続を待つ時間です（テストでは短くします）。
-var reconnectGrace = 5 * time.Second
+var reconnectGrace = 15 * time.Second
 
 // reconnectCountdownSeconds はクライアントに表示させる再接続待ちの秒数です。
 func reconnectCountdownSeconds() int {
@@ -113,7 +116,20 @@ type Client struct {
 	send chan []byte     // クライアントへ送信するメッセージのチャネル
 	room *Room           // 所属している部屋
 	id   string          // プレイヤーID (UUID的な文字列)
-	role int             // プレイヤーの役割 (1: サーバー/Player1, 2: レシーバー/Player2, 3: 観戦者/Observer)
+	role int             // プレイヤーの役割 (1: サーバー/Player1, 2: レシーバー/Player2)
+	// sendClosed は send チャネルを閉じ済みかどうかです（部屋の mu で保護）。
+	// 送信詰まりによる切り離し・再接続・猶予切れなど複数の経路から閉じられるため、二重に閉じないよう記録します。
+	sendClosed bool
+}
+
+// closeSend は送信チャネルを一度だけ閉じます。呼び出し側は部屋の mu を持っていること。
+// 閉じると writePump が接続を閉じ、その接続の readPump も終了します。
+func (c *Client) closeSend() {
+	if c.sendClosed {
+		return
+	}
+	c.sendClosed = true
+	close(c.send)
 }
 
 // Message はクライアント間で送受信されるデータの標準フォーマットです。
@@ -123,17 +139,32 @@ type Message struct {
 	Payload json.RawMessage `json:"payload"` // 任意のJSONデータ
 }
 
-// Room は対戦が行われる部屋を表します。
+// Room は対戦が行われる部屋を表します。選手は2名までで、観戦はできません。
 type Room struct {
 	id                  string                 // 部屋ID
 	players             map[string]*Client     // 部屋に参加しているプレイヤー（最大2名）
-	observers           map[string]*Client     // 観戦者マップ（最大5名）
 	disconnectedPlayers map[string]*Client     // 一時切断中のプレイヤー（再接続待ち）
 	reconnectTimers     map[string]*time.Timer // 再接続待ちタイマー
 	register            chan *Client           // 参加用チャネル
-	unregister          chan *Client           // 退出用チャネル
-	broadcast           chan []byte            // ブロードキャスト用チャネル
+	unregister          chan departure         // 退出用チャネル
+	broadcast           chan inbound           // 選手から届いたメッセージ
+	done                chan struct{}          // 部屋の削除時に閉じ、イベントループを終了させる
 	mu                  sync.Mutex             // 部屋内の排他制御用
+}
+
+// departure は接続が終わったことを部屋に知らせます。
+// intentional は利用者が自分で退出した（正常終了コード1000で閉じた）ことを表し、
+// その場合は再接続を待たずに相手へ退出を知らせます。
+type departure struct {
+	client      *Client
+	intentional bool
+}
+
+// inbound は選手の接続から届いたメッセージです。
+// 送信元の接続も持たせ、同じIDの新しい接続に置き換わった古い接続からの送信を転送しないようにします。
+type inbound struct {
+	from *Client
+	msg  Message
 }
 
 // NewRoom は新しい対戦部屋を作成します。
@@ -141,12 +172,12 @@ func NewRoom(id string) *Room {
 	return &Room{
 		id:                  id,
 		players:             make(map[string]*Client),
-		observers:           make(map[string]*Client),
 		disconnectedPlayers: make(map[string]*Client),
 		reconnectTimers:     make(map[string]*time.Timer),
 		register:            make(chan *Client),
-		unregister:          make(chan *Client),
-		broadcast:           make(chan []byte),
+		unregister:          make(chan departure),
+		broadcast:           make(chan inbound),
+		done:                make(chan struct{}),
 	}
 }
 
@@ -154,276 +185,233 @@ func NewRoom(id string) *Room {
 func (r *Room) Run() {
 	for {
 		select {
+		case <-r.done:
+			// 部屋が削除された（CleanEmptyRooms）。イベントループを終了する。
+			return
 		case client := <-r.register:
 			r.mu.Lock()
-
-			// --- Feature #14: 再接続チェック ---
-			// 同じclientIdが切断待ち状態にある場合は再接続として扱う
-			if disconnected, ok := r.disconnectedPlayers[client.id]; ok {
-				log.Printf("Player %s reconnected to room %s", client.id, r.id)
-
-				// タイマーをキャンセル
-				if timer, timerOk := r.reconnectTimers[client.id]; timerOk {
-					timer.Stop()
-					delete(r.reconnectTimers, client.id)
-				}
-
-				// 新しいコネクションで既存のclientを更新（役割を引き継ぐ）
-				client.role = disconnected.role
-				r.players[client.id] = client
-				delete(r.disconnectedPlayers, client.id)
-
-				// 本人に初期化情報を送信
-				initPayload, _ := json.Marshal(map[string]interface{}{
-					"role":   client.role,
-					"roomId": r.id,
-					"id":     client.id,
-				})
-				client.send <- mustMarshal(Message{Type: "init", Sender: "server", Payload: initPayload})
-
-				// 相手に再接続を通知
-				for id, p := range r.players {
-					if id != client.id {
-						reconnPayload, _ := json.Marshal(map[string]string{"message": "Opponent reconnected"})
-						select {
-						case p.send <- mustMarshal(Message{Type: "opponent_reconnected", Sender: "server", Payload: reconnPayload}):
-						default:
-						}
-					}
-				}
-				// 観戦者にも再接続を通知
-				for _, obs := range r.observers {
-					reconnPayload, _ := json.Marshal(map[string]string{"message": "Player reconnected"})
-					select {
-					case obs.send <- mustMarshal(Message{Type: "opponent_reconnected", Sender: "server", Payload: reconnPayload}):
-					default:
-					}
-				}
-
-				r.mu.Unlock()
-				continue
-			}
-
-			// 新規接続: セキュリティ強化のためサーバー側でIDを生成する。
-			// クライアントが指定してきたIDは上書きされる。
-			// これにより、切断済みプレイヤーのIDを第三者が詐称して
-			// セッションを乗っ取るリスクを低減する。
-			client.id = newClientID()
-
-			// --- Feature #15: 観戦者モード ---
-			// 選手枠（接続中＋再接続待ち）が2つとも埋まっている場合は観戦者として参加。
-			// 再接続待ちの選手の枠を、新しく来た人が奪わないようにする。
-			if len(r.players)+len(r.disconnectedPlayers) >= 2 {
-				// 観戦者数の上限チェック（最大5名）
-				if len(r.observers) >= 5 {
-					log.Printf("Room %s observer slots full. Rejecting Observer %s", r.id, client.id)
-					errPayload, _ := json.Marshal(map[string]string{"message": "Observer slots full"})
-					client.send <- mustMarshal(Message{Type: "error", Sender: "server", Payload: errPayload})
-					// 送信チャネルを閉じると、writePump がエラーを送り終えてから接続を閉じる
-					close(client.send)
-					r.mu.Unlock()
-					continue
-				}
-
-				// 観戦者として追加
-				client.role = 3
-				r.observers[client.id] = client
-				log.Printf("Observer %s joined room %s. Total observers: %d", client.id, r.id, len(r.observers))
-
-				// 本人に観戦者として初期化情報を送信
-				initPayload, _ := json.Marshal(map[string]interface{}{
-					"role":   3,
-					"roomId": r.id,
-					"id":     client.id,
-				})
-				client.send <- mustMarshal(Message{Type: "init", Sender: "server", Payload: initPayload})
-
-				r.mu.Unlock()
-				continue
-			}
-
-			// 通常のプレイヤー参加処理
-			// 部屋には最大2人まで参加可能
-			if len(r.players) < 2 {
-				r.players[client.id] = client
-				log.Printf("Player %s joined room %s. Total players in room: %d", client.id, r.id, len(r.players))
-
-				// 役割の割り当て (空いている役割を割り当てる)
-				role1Taken := false
-				for _, p := range r.players {
-					if p.role == 1 {
-						role1Taken = true
-					}
-				}
-				for _, p := range r.disconnectedPlayers {
-					if p.role == 1 {
-						role1Taken = true
-					}
-				}
-				if !role1Taken {
-					client.role = 1
-				} else {
-					client.role = 2
-				}
-
-				// 本人に初期化情報を送信
-				initPayload, _ := json.Marshal(map[string]interface{}{
-					"role":   client.role,
-					"roomId": r.id,
-					"id":     client.id,
-				})
-				client.send <- mustMarshal(Message{Type: "init", Sender: "server", Payload: initPayload})
-
-				// 相手プレイヤーがいる場合は、お互いに相手の参加を通知
-				if len(r.players) == 2 {
-					log.Printf("Match ready in Room %s! Notifying players...", r.id)
-					for _, p := range r.players {
-						oppRole := 2
-						if p.role == 2 {
-							oppRole = 1
-						}
-						joinPayload, _ := json.Marshal(map[string]interface{}{
-							"opponentJoined": true,
-							"opponentRole":   oppRole,
-						})
-						p.send <- mustMarshal(Message{Type: "opponent_joined", Sender: "server", Payload: joinPayload})
-					}
-				}
-			} else {
-				// 満員の場合はエラーメッセージを返す（通常はここに来ないはず）
-				log.Printf("Room %s is full (currently %d players). Rejecting Player %s", r.id, len(r.players), client.id)
-				errPayload, _ := json.Marshal(map[string]string{"message": "Room is full"})
-				client.send <- mustMarshal(Message{Type: "error", Sender: "server", Payload: errPayload})
-				// 送信チャネルを閉じると、writePump がエラーを送り終えてから接続を閉じる
-				close(client.send)
-			}
+			r.handleRegister(client)
 			r.mu.Unlock()
-
-		case client := <-r.unregister:
+		case d := <-r.unregister:
 			r.mu.Lock()
-
-			// --- Feature #15: 観戦者の退出処理 ---
-			if _, isObserver := r.observers[client.id]; isObserver {
-				delete(r.observers, client.id)
-				close(client.send)
-				log.Printf("Observer %s left room %s", client.id, r.id)
-				r.mu.Unlock()
-				continue
-			}
-
-			// --- Feature #14: プレイヤー切断時の再接続猶予処理 ---
-			if _, ok := r.players[client.id]; ok {
-				// プレイヤーを切断済みマップへ移動（まだ削除しない）
-				r.disconnectedPlayers[client.id] = client
-				delete(r.players, client.id)
-				log.Printf("Player %s disconnected from room %s. Waiting %v for reconnect...", client.id, r.id, reconnectGrace)
-
-				// 残っている相手プレイヤーに切断を通知（カウントダウン付き）
-				for _, p := range r.players {
-					discPayload, _ := json.Marshal(map[string]interface{}{
-						"message":   "Opponent disconnected",
-						"countdown": reconnectCountdownSeconds(),
-					})
-					select {
-					case p.send <- mustMarshal(Message{Type: "opponent_disconnected", Sender: "server", Payload: discPayload}):
-					default:
-					}
-				}
-				// 観戦者にも通知
-				for _, obs := range r.observers {
-					discPayload, _ := json.Marshal(map[string]interface{}{
-						"message":   "Player disconnected",
-						"countdown": reconnectCountdownSeconds(),
-					})
-					select {
-					case obs.send <- mustMarshal(Message{Type: "opponent_disconnected", Sender: "server", Payload: discPayload}):
-					default:
-					}
-				}
-
-				// 5秒後のタイムアウト処理
-				disconnectedClientId := client.id
-				timer := time.AfterFunc(reconnectGrace, func() {
-					r.mu.Lock()
-					defer r.mu.Unlock()
-
-					// タイマー発火時点でまだ disconnectedPlayers にいれば、完全に退出処理
-					if dc, stillDisconnected := r.disconnectedPlayers[disconnectedClientId]; stillDisconnected {
-						log.Printf("Player %s did not reconnect in time. Removing from room %s.", disconnectedClientId, r.id)
-						close(dc.send)
-						delete(r.disconnectedPlayers, disconnectedClientId)
-						delete(r.reconnectTimers, disconnectedClientId)
-
-						// 残った相手プレイヤーに完全退出を通知
-						for _, p := range r.players {
-							leavePayload, _ := json.Marshal(map[string]string{"message": "Opponent left"})
-							select {
-							case p.send <- mustMarshal(Message{Type: "opponent_left", Sender: "server", Payload: leavePayload}):
-							default:
-							}
-						}
-						// 観戦者にも通知
-						for _, obs := range r.observers {
-							leavePayload, _ := json.Marshal(map[string]string{"message": "Player left"})
-							select {
-							case obs.send <- mustMarshal(Message{Type: "opponent_left", Sender: "server", Payload: leavePayload}):
-							default:
-							}
-						}
-					}
-				})
-				r.reconnectTimers[client.id] = timer
-			}
-			// 部屋が空になったらマネージャー側で削除されるようにします
+			r.handleDeparture(d)
 			r.mu.Unlock()
+		case in := <-r.broadcast:
+			r.mu.Lock()
+			r.handleInbound(in)
+			r.mu.Unlock()
+		}
+	}
+}
 
-		case message := <-r.broadcast:
-			// メッセージをパースして種類に応じて処理を分岐する
-			var msg Message
-			if err := json.Unmarshal(message, &msg); err == nil {
+// sendInit は本人に役割・部屋・IDと、再接続を待つ秒数を知らせます（r.mu を持って呼ぶ）。
+func (r *Room) sendInit(client *Client) {
+	initPayload, _ := json.Marshal(map[string]interface{}{
+		"role":             client.role,
+		"roomId":           r.id,
+		"id":               client.id,
+		"reconnectSeconds": reconnectCountdownSeconds(),
+	})
+	client.send <- mustMarshal(Message{Type: "init", Sender: "server", Payload: initPayload})
+}
 
-				// ping メッセージは broadcast せず、送信者本人に pong を返す
-				if msg.Type == "ping" {
-					r.mu.Lock()
-					if sender, ok := r.players[msg.Sender]; ok {
-						pongPayload := msg.Payload // sendTime をそのまま返す
-						select {
-						case sender.send <- mustMarshal(Message{Type: "pong", Sender: "server", Payload: pongPayload}):
-						default:
-						}
-					}
-					r.mu.Unlock()
-					continue
-				}
+// rejectRoomFull は満員を知らせて接続を閉じます（r.mu を持って呼ぶ）。
+func (r *Room) rejectRoomFull(client *Client) {
+	log.Printf("Room %s is full. Rejecting %s", r.id, client.id)
+	errPayload, _ := json.Marshal(map[string]string{"message": "Room is full"})
+	client.send <- mustMarshal(Message{Type: "error", Sender: "server", Payload: errPayload})
+	// 送信チャネルを閉じると、writePump がエラーを送り終えてから接続を閉じる
+	client.closeSend()
+}
 
-				// それ以外は部屋内の全プレイヤーに転送 (送信者以外)
-				r.mu.Lock()
-				// 選手として登録されていない送信者（参加を拒否された接続など）は転送しない
-				if _, isPlayer := r.players[msg.Sender]; !isPlayer {
-					r.mu.Unlock()
-					continue
-				}
-				for id, p := range r.players {
-					if id != msg.Sender {
-						select {
-						case p.send <- message:
-						default:
-							close(p.send)
-							delete(r.players, id)
-						}
-					}
-				}
-				// --- Feature #15: 観戦者にも転送 ---
-				for id, obs := range r.observers {
-					select {
-					case obs.send <- message:
-					default:
-						close(obs.send)
-						delete(r.observers, id)
-					}
-				}
-				r.mu.Unlock()
+// handleRegister は新しい接続を部屋に入れます（r.mu を持って呼ぶ）。
+func (r *Room) handleRegister(client *Client) {
+	// --- 再接続：切断して再接続待ちになっている選手が、同じIDで戻ってきた ---
+	if disconnected, ok := r.disconnectedPlayers[client.id]; ok {
+		log.Printf("Player %s reconnected to room %s", client.id, r.id)
+		if timer, timerOk := r.reconnectTimers[client.id]; timerOk {
+			timer.Stop()
+			delete(r.reconnectTimers, client.id)
+		}
+		delete(r.disconnectedPlayers, client.id)
+		// 古い接続の writePump を終了させる（閉じないと goroutine が残り続ける）
+		disconnected.closeSend()
+		r.resumePlayer(client, disconnected.role)
+		return
+	}
+
+	// --- 置き換え：サーバーが古い接続の切断にまだ気づかないうちに、同じIDで接続し直してきた ---
+	// （Wi-Fi とモバイル回線の切り替えなど）。IDはサーバーが発行した推測できない値なので、
+	// 本人の接続として古い接続と入れ替える。
+	if old, ok := r.players[client.id]; ok {
+		log.Printf("Player %s replaced its connection in room %s", client.id, r.id)
+		old.closeSend()
+		r.resumePlayer(client, old.role)
+		return
+	}
+
+	// 新規接続: セキュリティ強化のためサーバー側でIDを生成する。
+	// クライアントが指定してきたIDは上書きされる。
+	// これにより、切断済みプレイヤーのIDを第三者が詐称して
+	// セッションを乗っ取るリスクを低減する。
+	client.id = newClientID()
+
+	// 選手枠（接続中＋再接続待ち）が2つとも埋まっていれば断る。
+	// 再接続待ちの選手の枠を、新しく来た人が奪わないようにする。
+	if len(r.players)+len(r.disconnectedPlayers) >= 2 {
+		r.rejectRoomFull(client)
+		return
+	}
+
+	// 役割の割り当て (空いている役割を割り当てる)
+	client.role = 1
+	for _, p := range r.players {
+		if p.role == 1 {
+			client.role = 2
+		}
+	}
+	for _, p := range r.disconnectedPlayers {
+		if p.role == 1 {
+			client.role = 2
+		}
+	}
+	r.players[client.id] = client
+	log.Printf("Player %s joined room %s. Total players in room: %d", client.id, r.id, len(r.players))
+	r.sendInit(client)
+
+	// 相手プレイヤーがいる場合は、お互いに相手の参加を通知
+	if len(r.players) == 2 {
+		log.Printf("Match ready in Room %s! Notifying players...", r.id)
+		for _, p := range r.players {
+			oppRole := 2
+			if p.role == 2 {
+				oppRole = 1
 			}
+			notifyClients(map[string]*Client{p.id: p}, "opponent_joined", map[string]interface{}{
+				"opponentJoined": true,
+				"opponentRole":   oppRole,
+			})
+		}
+	}
+}
+
+// resumePlayer は戻ってきた選手を元の役割で部屋に戻し、本人と相手に知らせます（r.mu を持って呼ぶ）。
+// 相手は、試合の状態を合わせ直すきっかけとして opponent_reconnected を受け取ります。
+func (r *Room) resumePlayer(client *Client, role int) {
+	client.role = role
+	r.players[client.id] = client
+	r.sendInit(client)
+	for id, p := range r.players {
+		if id != client.id {
+			notifyClients(map[string]*Client{id: p}, "opponent_reconnected", map[string]string{"message": "Opponent reconnected"})
+		}
+	}
+}
+
+// handleDeparture は接続が終わったときの処理です（r.mu を持って呼ぶ）。
+func (r *Room) handleDeparture(d departure) {
+	client := d.client
+	// 同じIDの新しい接続に置き換わった古い接続や、満員で断った接続は、部屋の選手ではない。
+	if p, ok := r.players[client.id]; !ok || p != client {
+		return
+	}
+	if d.intentional {
+		// 利用者が自分で退出した。再接続は来ないので、待たずに相手へ知らせる。
+		log.Printf("Player %s left room %s", client.id, r.id)
+		delete(r.players, client.id)
+		client.closeSend()
+		r.notifyPlayers("opponent_left", map[string]string{"message": "Opponent left"})
+		return
+	}
+	// --- Feature #14: プレイヤー切断時の再接続猶予処理 ---
+	log.Printf("Player %s disconnected from room %s. Waiting %v for reconnect...", client.id, r.id, reconnectGrace)
+	r.startReconnectWait(client)
+}
+
+// handleInbound は選手から届いたメッセージを処理します（r.mu を持って呼ぶ）。
+func (r *Room) handleInbound(in inbound) {
+	// 部屋の今の選手からの送信だけを扱う（置き換え前の古い接続などは無視）
+	if p, ok := r.players[in.msg.Sender]; !ok || p != in.from {
+		return
+	}
+
+	// ping メッセージは broadcast せず、送信者本人に pong を返す（sendTime をそのまま返す）
+	if in.msg.Type == "ping" {
+		notifyClients(map[string]*Client{in.from.id: in.from}, "pong", in.msg.Payload)
+		return
+	}
+
+	// それ以外は部屋内の相手プレイヤーに転送
+	message := mustMarshal(in.msg)
+	for id, p := range r.players {
+		if id == in.msg.Sender {
+			continue
+		}
+		select {
+		case p.send <- message:
+		default:
+			// 送信が詰まった選手（電波が悪い・アプリが裏に回ったなど）は接続を切り、
+			// 通常の切断と同じく再接続待ちにする。黙って外すと相手に何も伝わらず、
+			// 相手は誰もいない試合で待ち続けてしまう。
+			log.Printf("Player %s in room %s is not receiving messages. Disconnecting.", id, r.id)
+			p.closeSend()
+			r.startReconnectWait(p)
+		}
+	}
+}
+
+// startReconnectWait は選手を再接続待ちに移し、残りの人へ知らせ、猶予切れのタイマーを仕掛けます。
+// 呼び出し側は r.mu を持っていること。猶予内に同じIDで戻らなければ退出扱いにします。
+func (r *Room) startReconnectWait(client *Client) {
+	r.disconnectedPlayers[client.id] = client
+	delete(r.players, client.id)
+
+	// 残っている相手プレイヤーに切断を通知（カウントダウン付き）
+	r.notifyPlayers("opponent_disconnected", map[string]interface{}{
+		"message":   "Opponent disconnected",
+		"countdown": reconnectCountdownSeconds(),
+	})
+
+	disconnectedClientId := client.id
+	r.reconnectTimers[client.id] = time.AfterFunc(reconnectGrace, func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+
+		// タイマー発火時点でまだ disconnectedPlayers にいれば、完全に退出処理
+		dc, stillDisconnected := r.disconnectedPlayers[disconnectedClientId]
+		if !stillDisconnected {
+			return
+		}
+		log.Printf("Player %s did not reconnect in time. Removing from room %s.", disconnectedClientId, r.id)
+		dc.closeSend()
+		delete(r.disconnectedPlayers, disconnectedClientId)
+		delete(r.reconnectTimers, disconnectedClientId)
+
+		// 残った相手プレイヤーに完全退出を通知
+		r.notifyPlayers("opponent_left", map[string]string{"message": "Opponent left"})
+	})
+}
+
+// notifyPlayers は接続中の選手全員にサーバーからの通知を送ります（r.mu を持って呼ぶ）。
+func (r *Room) notifyPlayers(msgType string, payload interface{}) {
+	notifyClients(r.players, msgType, payload)
+}
+
+// notifyClients はサーバーからの通知を送ります。payload が json.RawMessage ならそのまま使います。
+// 送信待ちが詰まっている相手は待たずに飛ばし、部屋全体が止まらないようにします。
+func notifyClients(clients map[string]*Client, msgType string, payload interface{}) {
+	raw, ok := payload.(json.RawMessage)
+	if !ok {
+		raw, _ = json.Marshal(payload)
+	}
+	data := mustMarshal(Message{Type: msgType, Sender: "server", Payload: raw})
+	for _, c := range clients {
+		if c.sendClosed {
+			continue
+		}
+		select {
+		case c.send <- data:
+		default:
 		}
 	}
 }
@@ -438,92 +426,165 @@ var serverInstance = &Server{
 	rooms: make(map[string]*Room),
 }
 
-// GetOrCreateRoom は指定されたIDの部屋を取得するか、存在しない場合は新しく作成します。
-func (s *Server) GetOrCreateRoom(id string) *Room {
+// maxRooms は同時に存在できる部屋の上限です。好きな部屋IDで接続を繰り返して
+// 部屋（とイベントループ）を際限なく作らせ、メモリを使い切らせることを防ぎます。
+var maxRooms = 100
+
+// maxRoomIDLength は部屋IDの最大文字数です（日本語も使えるよう文字数で数える）。
+const maxRoomIDLength = 64
+
+// maxClientIDLength はクライアントが送ってくる再接続用IDの最大長です。
+const maxClientIDLength = 64
+
+// isValidRoomID は部屋IDの長さと文字を確認します。
+// 利用者が日本語などで部屋IDを付けられるよう文字の種類は制限せず、制御文字だけを拒否します。
+func isValidRoomID(id string) bool {
+	if id == "" || !utf8.ValidString(id) || utf8.RuneCountInString(id) > maxRoomIDLength {
+		return false
+	}
+	for _, r := range id {
+		if unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// errTooManyRooms は部屋数が上限に達しているときのエラーです。
+var errTooManyRooms = errors.New("too many rooms")
+
+// Join は部屋を取得（なければ作成）し、クライアントを登録します。
+// 部屋の取得と登録をサーバー全体のロックの中で行うため、登録の直前に
+// CleanEmptyRooms が部屋を削除して、誰もいない部屋に入ってしまうことがありません。
+func (s *Server) Join(roomID string, client *Client) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	room, ok := s.rooms[id]
+	room, ok := s.rooms[roomID]
 	if !ok {
-		room = NewRoom(id)
-		s.rooms[id] = room
+		if len(s.rooms) >= maxRooms {
+			return errTooManyRooms
+		}
+		room = NewRoom(roomID)
+		s.rooms[roomID] = room
 		go room.Run() // 部屋ごとのイベントループをゴルーチンで起動
-		log.Printf("Created new room: %s", id)
+		log.Printf("Created new room: %q", roomID)
 	}
-	return room
+	client.room = room
+	room.register <- client
+	return nil
+}
+
+// RoomCount は現在の部屋数を返します。
+func (s *Server) RoomCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.rooms)
 }
 
 // CleanEmptyRooms は定期的に空になった部屋をクリーンアップしてメモリを節約します。
 func (s *Server) CleanEmptyRooms() {
 	for {
 		time.Sleep(30 * time.Second)
-		s.mu.Lock()
-		for id, room := range s.rooms {
-			room.mu.Lock()
-			if len(room.players) == 0 && len(room.observers) == 0 && len(room.disconnectedPlayers) == 0 {
-				log.Printf("Cleaning up empty room: %s", id)
-				delete(s.rooms, id)
-				// チャネルのクローズ等はGCに任せます
-			}
-			room.mu.Unlock()
-		}
-		s.mu.Unlock()
+		s.cleanEmptyRoomsOnce()
 	}
 }
 
-// readPump は WebSocket からメッセージを読み込み、Room のブロードキャストチャネルへ流します。
+// cleanEmptyRoomsOnce は空の部屋を削除し、その部屋のイベントループを終了させます。
+func (s *Server) cleanEmptyRoomsOnce() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, room := range s.rooms {
+		room.mu.Lock()
+		if len(room.players) == 0 && len(room.disconnectedPlayers) == 0 {
+			log.Printf("Cleaning up empty room: %q", id)
+			delete(s.rooms, id)
+			// イベントループ（Room.Run）を終了させる。閉じないと部屋ごとに処理が残り続ける。
+			close(room.done)
+		}
+		room.mu.Unlock()
+	}
+}
+
+// 接続の生存確認（ping/pong）の時間設定です。
+// 応答のない接続（回線切り替えなどで黙って切れたもの）を検知し、再接続待ちに移します。
+var (
+	writeWait  = 10 * time.Second    // 1回の書き込みにかけられる時間
+	pongWait   = 60 * time.Second    // 相手からの応答を待つ時間
+	pingPeriod = (pongWait * 9) / 10 // ping を送る間隔（pongWait より短くする）
+)
+
+// readPump は WebSocket からメッセージを読み込み、Room のイベントループへ流します。
 func (c *Client) readPump() {
+	intentional := false
 	defer func() {
-		c.room.unregister <- c
+		// 部屋がすでに削除されていても止まらないよう、done も待つ
+		select {
+		case c.room.unregister <- departure{client: c, intentional: intentional}:
+		case <-c.room.done:
+		}
 		c.conn.Close()
 	}()
 
 	c.conn.SetReadLimit(512 * 1024) // 最大メッセージサイズ
-	// ポン応答の設定など、接続維持のヘルスチェックを設定可能ですが、ここではシンプルにします。
+	// 一定時間なにも届かない接続は切れたものとみなす（pong を受け取るたびに延長）
+	c.conn.SetReadDeadline(time.Now().Add(pongWait))
+	c.conn.SetPongHandler(func(string) error {
+		return c.conn.SetReadDeadline(time.Now().Add(pongWait))
+	})
 
 	for {
 		_, message, err := c.conn.ReadMessage()
 		if err != nil {
-			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
+			// クライアントは自分で退出するとき（メニューに戻る・マッチングのキャンセル）に
+			// 正常終了コード1000で閉じる。それ以外の切れ方は再接続を待つ。
+			intentional = websocket.IsCloseError(err, websocket.CloseNormalClosure)
+			if websocket.IsUnexpectedCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway, websocket.CloseAbnormalClosure) {
 				log.Printf("error: %v", err)
 			}
 			break
 		}
 
-		// id と role は部屋のイベントループが登録時に書き換えるため、ロックして読む。
+		// id は部屋のイベントループが登録時に書き換えるため、ロックして読む。
 		c.room.mu.Lock()
-		senderID, role := c.id, c.role
+		senderID := c.id
 		c.room.mu.Unlock()
-
-		// --- Feature #15: 観戦者はメッセージを送信できない（ドロップ） ---
-		if role == 3 {
-			continue
-		}
 
 		// メッセージをパースして送信者IDを埋め込む
 		var msg Message
-		if err := json.Unmarshal(message, &msg); err == nil {
-			if !isClientMessageAllowed(msg.Type) {
-				log.Printf("Dropped disallowed message type %q from %s", msg.Type, senderID)
-				continue
-			}
-			msg.Sender = senderID
-			rawMsg, err := json.Marshal(msg)
-			if err == nil {
-				c.room.broadcast <- rawMsg
-			}
+		if err := json.Unmarshal(message, &msg); err != nil {
+			continue
+		}
+		if !isClientMessageAllowed(msg.Type) {
+			log.Printf("Dropped disallowed message type %q from %s", msg.Type, senderID)
+			continue
+		}
+		msg.Sender = senderID
+		select {
+		case c.room.broadcast <- inbound{from: c, msg: msg}:
+		case <-c.room.done:
+			return
 		}
 	}
 }
 
 // writePump は Client の送信チャネルからメッセージを取り出し、WebSocket へ書き込みます。
 func (c *Client) writePump() {
+	ticker := time.NewTicker(pingPeriod)
 	defer func() {
+		ticker.Stop()
 		c.conn.Close()
 	}()
 	for {
 		select {
+		case <-ticker.C:
+			// 生存確認の ping を送る。ブラウザは自動で pong を返す。
+			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
+			if err := c.conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+				return
+			}
 		case message, ok := <-c.send:
+			c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if !ok {
 				// チャンネルがクローズされた場合は切断処理
 				c.conn.WriteMessage(websocket.CloseMessage, []byte{})
@@ -552,34 +613,45 @@ func (c *Client) writePump() {
 
 // serveWs は WebSocket 接続要求をハンドリングします。
 func serveWs(w http.ResponseWriter, r *http.Request) {
+	// クエリパラメータから部屋IDとプレイヤーIDを取得します。
+	// 部屋IDがなければ共通ロビーに入ります。
+	roomId := r.URL.Query().Get("room")
+	if roomId == "" {
+		roomId = "lobby" // デフォルトのロビー
+	}
+	if !isValidRoomID(roomId) {
+		http.Error(w, "invalid room id", http.StatusBadRequest)
+		return
+	}
+	// 再接続用のID。新規接続ではサーバー側で付け直すため、長すぎるものは無視する。
+	clientId := r.URL.Query().Get("id")
+	if clientId == "" || len(clientId) > maxClientIDLength {
+		clientId = fmt.Sprintf("p-%d", time.Now().UnixNano()) // 簡易的なID生成
+	}
+
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Println("WebSocket Upgrade Error:", err)
 		return
 	}
 
-	// クエリパラメータから部屋IDとプレイヤーIDを取得します。
-	// なければ自動でデフォルトルームやランダムな部屋を割り当てます。
-	roomId := r.URL.Query().Get("room")
-	if roomId == "" {
-		roomId = "lobby" // デフォルトのロビー
-	}
-	clientId := r.URL.Query().Get("id")
-	if clientId == "" {
-		clientId = fmt.Sprintf("p-%d", time.Now().UnixNano()) // 簡易的なID生成
-	}
-
-	log.Printf("Incoming WS Connection: ClientID=%s, RoomID=%s", clientId, roomId)
-	room := serverInstance.GetOrCreateRoom(roomId)
+	log.Printf("Incoming WS Connection: ClientID=%q, RoomID=%q", clientId, roomId)
 
 	client := &Client{
 		conn: conn,
 		send: make(chan []byte, 256),
-		room: room,
 		id:   clientId,
 	}
 
-	room.register <- client
+	if err := serverInstance.Join(roomId, client); err != nil {
+		log.Printf("Rejected connection to room %q: %v", roomId, err)
+		errPayload, _ := json.Marshal(map[string]string{"message": "Server is busy"})
+		conn.SetWriteDeadline(time.Now().Add(writeWait))
+		conn.WriteMessage(websocket.TextMessage, mustMarshal(Message{Type: "error", Sender: "server", Payload: errPayload}))
+		conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseTryAgainLater, "too many rooms"))
+		conn.Close()
+		return
+	}
 
 	// 読み書きの処理をそれぞれ別ゴルーチンで開始します
 	go client.writePump()

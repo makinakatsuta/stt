@@ -1,7 +1,8 @@
 const assert = require('node:assert/strict');
+const { engineSource, engineScript } = require('./helpers/load-engine.cjs');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const source = fs.readFileSync('docs/js/game-engine.js', 'utf8');
+const source = engineSource();
 const html = fs.readFileSync('docs/index.html', 'utf8');
 const listeners = new Map();
 const documentListeners = new Map();

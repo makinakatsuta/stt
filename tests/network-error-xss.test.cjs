@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { engineSource, engineScript } = require('./helpers/load-engine.cjs');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
@@ -22,10 +23,10 @@ const document = {
 };
 const context = vm.createContext({ document, Date, setInterval: () => 0, clearInterval() {}, setTimeout() {} });
 vm.runInContext(fs.readFileSync('docs/js/constants.js', 'utf8').replace(/export \{[^}]+\};/, '') + '\n' +
-  fs.readFileSync('docs/js/game-engine.js', 'utf8').replace(/^import .*;\r?\n/gm, '').replace('export class', 'class') +
+  engineScript() +
   '\nglobalThis.Engine = GameEngine;', context);
 
-const source = fs.readFileSync('docs/js/game-engine.js', 'utf8');
+const source = engineSource();
 const idMatch = source.match(/showNetworkError\(message[\s\S]*?getElementById\('([^']+)'\)[\s\S]*?getElementById\('([^']+)'\)/);
 assert.ok(idMatch, 'showNetworkError element lookup found');
 

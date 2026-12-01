@@ -1,9 +1,36 @@
-# STT build and verification
+# STT ビルド・検証・リリース手順
 
-After changing source files, finish the task with the following steps:
+ソースファイル（Go・JavaScript・HTML・CSS など）を変更したときは、作業の最後に必ず以下をすべて実施すること。
 
-1. If `main_wasm.go` changes, rebuild `docs/main.wasm` with `GOOS=js` and `GOARCH=wasm`.
-2. Run the relevant regression tests. Preserve the existing Normal balance snapshot,Easy balance snapshots,hard balance snapshots.
-3. Always rebuild the local Windows x64 executable from the latest sources, including JavaScript-only changes. `stt.exe` embeds the web assets and may be ignored by Git.
-4. With `GOOS=windows` and `GOARCH=amd64`, run `go build -trimpath -o stt.exe main_server.go`.
-5. Run `.\stt.exe --version` and confirm it succeeds before reporting completion.
+## 1. バージョンとリリースノートの更新（毎回必須）
+
+変更のたびにリリースサイクルを1周回す。変更内容をリリースノートに書かずに作業を終えてはならない。
+
+1. バージョンを1つ上げる（通常はパッチ番号を +1。例: `3.31.59` → `3.31.60`）。
+2. 新しいバージョン番号を次のすべての箇所に反映し、表記を統一する。
+   - `main_server.go` の `appVersion`
+   - `docs/index.html` のバージョン表示と `app.js?v=` の読込URL
+   - `docs/app.js`・`docs/js/*.js` の `?v=` キャッシュ識別子
+   - 反映漏れがないか、旧バージョン番号で全体を検索して確認する。
+3. `release-notes.txt` の先頭（タイトル行の直後）に新しいバージョンの項目を追加する。既存の履歴は削除・改変しない。書式は既存の項目に合わせる。
+   - 見出し: `バージョン X.Y.Z (YYYY年M月D日リリース)`
+   - `【変更内容】`: 利用者に分かる言葉で、何を変えたか・何を変えていないか
+   - `【ローカル検証】`: 実施したテストとその結果。未実施の確認は未実施と明記する
+   - `【コミットメッセージ】`: 下記 2 のコミットメッセージ
+4. `ToDo.md` に関連する項目があれば、状態とバージョン番号を更新する。
+
+## 2. コミットメッセージの記録（毎回必須）
+
+更新があった場合は、必ずコミットメッセージを作成し、記録を残す。
+
+- 英語の1行要約で書く（既存履歴に合わせる。例: `Release v3.31.60: <変更の要約>`）。
+- 同じ文面を `release-notes.txt` の該当バージョンの `【コミットメッセージ】` に記載する。
+- 実際にコミットしない場合でも、作業報告の最後にコミットメッセージ案を必ず示す。
+
+## 3. ビルドとテスト
+
+1. `main_wasm.go` を変更した場合は、`GOOS=js`・`GOARCH=wasm` で `docs/main.wasm` を再ビルドする。
+2. 関連する回帰テストを実行する。Easy・Normal・Hard の既存バランス snapshot は変更せず維持すること。
+3. JavaScript だけの変更であっても、必ず最新ソースから Windows x64 版の実行ファイルを再ビルドする。`stt.exe` は Web 資産を埋め込んでおり、Git の管理対象外の場合がある。
+4. `GOOS=windows`・`GOARCH=amd64` で `go build -trimpath -o stt.exe main_server.go` を実行する。
+5. `.\stt.exe --version` を実行し、成功して新しいバージョン（`STT vX.Y.Z`）が表示されることを確認してから完了を報告する。

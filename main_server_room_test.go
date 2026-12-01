@@ -200,43 +200,91 @@ func TestPingIsAnsweredOnlyToSender(t *testing.T) {
 	b.expectNothing()
 }
 
-func TestThirdClientJoinsAsObserverAndCannotSend(t *testing.T) {
+// expectRoomFull は満員のエラーが届き、その後に接続が閉じられることを確認します。
+func (c *testClient) expectRoomFull() {
+	c.t.Helper()
+	var p struct {
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(c.expect("error").Payload, &p); err != nil {
+		c.t.Fatal(err)
+	}
+	if p.Message != "Room is full" {
+		c.t.Errorf("error message = %q, want %q", p.Message, "Room is full")
+	}
+	if m, ok := c.next(2 * time.Second); ok {
+		c.t.Fatalf("connection should be closed after room full, got %q", m.Type)
+	}
+}
+
+// 観戦者モードは廃止した。3人目は満員として断り、選手には何も届かない。
+func TestThirdClientIsRejectedAsRoomFull(t *testing.T) {
 	srv := startTestServer(t)
 	room := uniqueRoom(t)
 	a, b, _, _ := joinPair(t, srv, room)
 
-	obs := dialRoom(t, srv, room, "p-obs")
-	obs.expectInit(3)
-
-	// 観戦者の送信は選手に届かない
-	obs.send("action", "", map[string]string{"actionType": "paddle"})
+	dialRoom(t, srv, room, "p-third").expectRoomFull()
 	a.expectNothing()
 	b.expectNothing()
 
-	// 選手の送信は観戦者にも届く
+	// 選手同士のやり取りは続けられる
 	a.send("action", "", map[string]string{"actionType": "paddle"})
 	b.expect("action")
-	obs.expect("action")
 }
 
-func TestObserverLimitIsFive(t *testing.T) {
+// init で再接続を待つ秒数を知らせる（クライアントはこの時間だけ再接続を試みる）。
+func TestInitTellsReconnectSeconds(t *testing.T) {
+	setReconnectGrace(t, 15*time.Second)
 	srv := startTestServer(t)
-	room := uniqueRoom(t)
-	joinPair(t, srv, room)
-
-	for i := 0; i < 5; i++ {
-		dialRoom(t, srv, room, fmt.Sprintf("p-obs%d", i)).expectInit(3)
-	}
-	extra := dialRoom(t, srv, room, "p-obs-extra")
+	c := dialRoom(t, srv, uniqueRoom(t), "p-a")
 	var p struct {
-		Message string `json:"message"`
+		ReconnectSeconds int `json:"reconnectSeconds"`
 	}
-	if err := json.Unmarshal(extra.expect("error").Payload, &p); err != nil {
+	if err := json.Unmarshal(c.expect("init").Payload, &p); err != nil {
 		t.Fatal(err)
 	}
-	if p.Message != "Observer slots full" {
-		t.Errorf("error message = %q", p.Message)
+	if p.ReconnectSeconds != 15 {
+		t.Errorf("reconnectSeconds = %d, want 15", p.ReconnectSeconds)
 	}
+}
+
+// 正常終了コード1000で閉じた（自分で退出した）選手は、再接続を待たずに退出扱いにする。
+func TestIntentionalLeaveIsAnnouncedImmediately(t *testing.T) {
+	setReconnectGrace(t, 10*time.Second)
+	srv := startTestServer(t)
+	room := uniqueRoom(t)
+	a, b, _, _ := joinPair(t, srv, room)
+
+	a.conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "leave"))
+	b.expect("opponent_left") // opponent_disconnected や10秒の待ちを挟まない
+
+	// 枠が空いたので、新しい人が選手として入れる
+	c := dialRoom(t, srv, room, "p-new")
+	c.expectInit(1)
+	b.expect("opponent_joined")
+}
+
+// サーバーが古い接続の切断に気づく前に、同じIDで接続し直してきた場合は、
+// 新しい接続に置き換えて元の役割で続けられる。古い接続からの送信は転送しない。
+func TestPlayerCanReplaceStillOpenConnection(t *testing.T) {
+	srv := startTestServer(t)
+	room := uniqueRoom(t)
+	a, b, aInit, _ := joinPair(t, srv, room)
+
+	again := dialRoom(t, srv, room, aInit.ID)
+	if p := again.expectInit(1); p.ID != aInit.ID {
+		t.Errorf("replaced ID = %q, want %q", p.ID, aInit.ID)
+	}
+	b.expect("opponent_reconnected") // 相手は状態を合わせ直すきっかけにする
+
+	// 古い接続は閉じられ、そこからの送信は届かない
+	if m, ok := a.next(2 * time.Second); ok {
+		t.Fatalf("old connection should be closed, got %q", m.Type)
+	}
+	again.send("action", "", map[string]string{"actionType": "marker"})
+	b.expect("action")
+	// 古い接続が閉じても、退出や切断の扱いにならない
+	b.expectNothing()
 }
 
 func TestPlayerCanReconnectWithinGrace(t *testing.T) {
@@ -290,16 +338,14 @@ func TestSlotIsReservedWhileWaitingForReconnect(t *testing.T) {
 	a.conn.Close()
 	b.expect("opponent_disconnected")
 
-	// 再接続待ちの間に来た人は、選手の枠を取らず観戦者になる
-	newcomer := dialRoom(t, srv, room, "p-newcomer")
-	newcomer.expectInit(3)
+	// 再接続待ちの間に来た人は、選手の枠を取れず満員で断られる
+	dialRoom(t, srv, room, "p-newcomer").expectRoomFull()
 	b.expectNothing() // 新しい対戦は始まらない
 
 	// 元の選手は元の役割で戻れる
 	again := dialRoom(t, srv, room, aInit.ID)
 	again.expectInit(1)
 	b.expect("opponent_reconnected")
-	newcomer.expect("opponent_reconnected")
 }
 
 func TestReconnectCountdownSecondsRoundsUp(t *testing.T) {
@@ -309,5 +355,72 @@ func TestReconnectCountdownSecondsRoundsUp(t *testing.T) {
 		if got := reconnectCountdownSeconds(); got != want {
 			t.Errorf("reconnectCountdownSeconds(%v) = %d, want %d", d, got, want)
 		}
+	}
+}
+
+// recvType は ch から次のメッセージを読み、その種類を返します（時間切れは ""）。
+func recvType(t *testing.T, ch chan []byte) string {
+	t.Helper()
+	select {
+	case data, ok := <-ch:
+		if !ok {
+			return "<closed>"
+		}
+		var m Message
+		if err := json.Unmarshal(data, &m); err != nil {
+			t.Fatalf("invalid message %s: %v", data, err)
+		}
+		return m.Type
+	case <-time.After(2 * time.Second):
+		return ""
+	}
+}
+
+// 送信が詰まった選手を切り離したとき、相手に切断・退出が伝わることを確認します。
+// 以前は黙って選手一覧から外していたため、相手は誰もいない試合で待ち続けていました。
+func TestStalledPlayerIsTreatedAsDisconnected(t *testing.T) {
+	setReconnectGrace(t, 200*time.Millisecond)
+	room := NewRoom(uniqueRoom(t))
+	go room.Run()
+	t.Cleanup(func() { close(room.done) })
+
+	a := &Client{send: make(chan []byte, 64), room: room}
+	room.register <- a
+	if got := recvType(t, a.send); got != "init" {
+		t.Fatalf("a: expected init, got %q", got)
+	}
+	// b の送信バッファは2件だけ。init と opponent_joined で埋まり、それ以降は詰まる。
+	b := &Client{send: make(chan []byte, 2), room: room}
+	room.register <- b
+	if got := recvType(t, a.send); got != "opponent_joined" {
+		t.Fatalf("a: expected opponent_joined, got %q", got)
+	}
+
+	room.mu.Lock()
+	aID := a.id
+	room.mu.Unlock()
+	room.broadcast <- inbound{from: a, msg: Message{Type: "action", Sender: aID, Payload: json.RawMessage(`{}`)}}
+
+	if got := recvType(t, a.send); got != "opponent_disconnected" {
+		t.Fatalf("a: expected opponent_disconnected, got %q", got)
+	}
+	if got := recvType(t, a.send); got != "opponent_left" {
+		t.Fatalf("a: expected opponent_left after grace, got %q", got)
+	}
+
+	// b の送信チャネルは閉じられている（writePump が接続を閉じる合図）
+	for i := 0; i < 2; i++ {
+		recvType(t, b.send)
+	}
+	if got := recvType(t, b.send); got != "<closed>" {
+		t.Fatalf("b: send channel should be closed, got %q", got)
+	}
+
+	// b の readPump が後から退出を知らせても、二重に閉じて panic しない
+	room.unregister <- departure{client: b}
+	room.mu.Lock()
+	defer room.mu.Unlock()
+	if len(room.players) != 1 || len(room.disconnectedPlayers) != 0 {
+		t.Fatalf("players=%d disconnected=%d, want 1 and 0", len(room.players), len(room.disconnectedPlayers))
 	}
 }

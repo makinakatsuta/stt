@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { engineSource, engineScript } = require('./helpers/load-engine.cjs');
 const fs = require('node:fs');
 const vm = require('node:vm');
 globalThis.crypto = require('node:crypto').webcrypto;
@@ -19,9 +20,9 @@ const quiet = new Proxy({ playServeSound: (...args) => serves.push(args) }, { ge
 const context = vm.createContext({ document, window: {}, Date: { now: () => now },
   Math: Object.assign(Object.create(Math), { random }), sounds: quiet, narrator: { speak: text => calls.push(text) },
   console: { error(e) { throw e; } } });
-const source = fs.readFileSync('docs/js/game-engine.js', 'utf8');
+const source = engineSource();
 vm.runInContext(fs.readFileSync('docs/js/constants.js', 'utf8').replace(/export \{[^}]+\};/, '') + '\n' +
-  source.replace(/^import .*;\r?\n/gm, '').replace('export class', 'class') + '\nglobalThis.Engine = GameEngine;', context);
+  engineScript() + '\nglobalThis.Engine = GameEngine;', context);
 vm.runInContext(source.match(/    const isControl = .*;/)[0], context);
 const keyStart = source.indexOf("    document.addEventListener('keydown'");
 const bindKeyboard = vm.runInContext('(function(){' + source.slice(keyStart,

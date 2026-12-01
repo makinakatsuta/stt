@@ -1,4 +1,5 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const { engineSource, engineScript } = require('./helpers/load-engine.cjs');
 globalThis.crypto=require('node:crypto').webcrypto;
 require('../docs/wasm_exec.js');
 let seed=1;
@@ -6,8 +7,8 @@ const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 const quiet=new Proxy({}, {get:()=>()=>{}});
 const context=vm.createContext({Math:Object.assign(Object.create(Math),{random}),window:{},sounds:quiet,narrator:quiet,
  console:{debug(){},error(e){throw e;}},Date:{now:()=>1000},document:{getElementById:()=>null}});
-const source=fs.readFileSync('docs/js/game-engine.js','utf8');
-vm.runInContext(fs.readFileSync('docs/js/constants.js','utf8').replace(/export \{[^}]+\};/,'')+'\n'+source.replace(/^import .*;\r?\n/gm,'').replace('export class','class')+'\nglobalThis.Engine=GameEngine;',context);
+const source=engineSource();
+vm.runInContext(fs.readFileSync('docs/js/constants.js','utf8').replace(/export \{[^}]+\};/,'')+'\n'+engineScript()+'\nglobalThis.Engine=GameEngine;',context);
 function game(d,role=1){
  const g=Object.create(context.Engine.prototype);
  Object.assign(g,{difficulty:d,role,mode:'cpu',state:'RALLY',keys:{},p1:{x:350},p2:{x:350},ball:{x:400,y:250,vx:0,vy:role===1?-6:6,active:true,easyReturnCount:2},pendingSwingUntil:0});

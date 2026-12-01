@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const { engineSource, engineScript } = require('./helpers/load-engine.cjs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 let seed;
@@ -8,7 +9,7 @@ const context = vm.createContext({ Math: Object.assign(Object.create(Math), { ra
   window: {}, sounds: quiet, narrator: quiet, Date: { now: () => 1000 },
   console, document: { getElementById: () => null } });
 vm.runInContext(fs.readFileSync('docs/js/constants.js', 'utf8').replace(/export \{[^}]+\};/, '') + '\n' +
-  fs.readFileSync('docs/js/game-engine.js', 'utf8').replace(/^import .*;\r?\n/gm, '').replace('export class', 'class') +
+  engineScript() +
   '\nglobalThis.Engine = GameEngine; globalThis.velocity = calculateRallyReturnVelocity;', context);
 function game(difficulty, role, count, x) {
   const g = Object.create(context.Engine.prototype);

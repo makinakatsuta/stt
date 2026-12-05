@@ -142,6 +142,9 @@ GoとJavaScriptで開発しています。
 | パス | 内容 |
 |---|---|
 | `docs/` | ブラウザ版の画面・スクリプト・音源（GitHub Pagesで公開） |
+| `docs/index.html` | 画面の構造だけを書く。見た目は `styles.css`、処理は JS に置き、`<script>` の埋め込みや `style` 属性は使わない |
+| `docs/js/display-settings.js` | 配色・文字サイズの復元（描画前に実行）と、プルダウンの見た目用表示の生成。選択肢の文言は HTML の `<option>` だけに書く |
+| `docs/js/wasm-loader.js` | `main.wasm` の読み込み（`main.wasm` を更新したら `?v=` も更新する） |
 | `docs/js/game-engine.js` | ゲーム本体（初期化・画面切り替え・キー入力・中断・ゲームループ） |
 | `docs/js/engine-rules.js` | 試合の進行（サーブの手順・得点・試合終了） |
 | `docs/js/engine-physics.js` | 物理計算とCPUの動き（JS版。WASMが使えるときは `main.wasm` を優先） |

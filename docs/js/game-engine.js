@@ -1,13 +1,13 @@
 import { Y_DEFENSE_P1, Y_DEFENSE_P2, STATE_MENU, STATE_WAITING_OPPONENT, STATE_SERVE_SELECT, STATE_PRE_SERVE_READY, STATE_PRE_SERVE_HEARD, STATE_SERVE_WAITING, STATE_RALLY, STATE_POINT_WON } from './constants.js?v=3.31.47';
 import { sounds } from './sound-system.js?v=3.31.59';
 import { narrator } from './speech-system.js?v=3.31.56';
-import { NetworkSystem } from './network-system.js?v=3.31.62';
+import { NetworkSystem } from './network-system.js?v=3.31.63';
 import { readSetting, writeSetting } from './settings-storage.js?v=3.31.47';
-import { NetworkMethods } from './engine-network.js?v=3.31.62';
-import { RulesMethods } from './engine-rules.js?v=3.31.62';
-import { PhysicsMethods } from './engine-physics.js?v=3.31.62';
-import { RenderMethods } from './engine-render.js?v=3.31.62';
-import { MotionMethods } from './engine-motion.js?v=3.31.62';
+import { NetworkMethods } from './engine-network.js?v=3.31.63';
+import { RulesMethods } from './engine-rules.js?v=3.31.63';
+import { PhysicsMethods } from './engine-physics.js?v=3.31.63';
+import { RenderMethods } from './engine-render.js?v=3.31.63';
+import { MotionMethods } from './engine-motion.js?v=3.31.63';
 
 // 物理計算 1 回あたりの時間（60 回/秒）と、1 フレームで追いつく回数の上限。
 const PHYSICS_STEP_MS = 1000 / 60;

@@ -525,8 +525,21 @@ body {
 }
 
 .play-controls {
+  display: flex;
+  gap: 15px;
+  justify-content: center;
+  flex-wrap: wrap;
   margin-top: 10px;
 }
+
+/* 各選手の獲得ゲーム数（配色設定では全体の文字色で上書きされる） */
+.game-count {
+  font-size: 0.85em;
+  margin: 3px 0 6px;
+  letter-spacing: 0.5px;
+}
+.player-1 .game-count { color: var(--color-accent); }
+.player-2 .game-count { color: var(--color-accent-alt); }
 
 .quit-confirm-overlay {
   position: fixed;
@@ -1487,7 +1500,7 @@ html:not([data-text-size="standard"]) .dimension-guide-aside { width: 100%; }
 
   #screen-play #game-input-area,
   #screen-play .play-controls {
-    /* Override the existing inline flex layout only on mobile. */
+    /* Override the base flex layout only on mobile. */
     display: contents !important;
   }
 

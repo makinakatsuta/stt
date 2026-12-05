@@ -1562,3 +1562,23 @@ html:not([data-text-size="standard"]) .dimension-guide-aside { width: 100%; }
     text-overflow: ellipsis;
   }
 }
+
+/* Score line in the pause menu, so low-vision players can read the score on demand. */
+.quit-confirm-score {
+  font-weight: 700;
+  margin: 8px 0;
+}
+.quit-confirm-score:empty { display: none; }
+
+/* Reduce motion when the OS asks for it: fade-ins, pulsing and spinning stop,
+   and every element still ends in its final, visible state. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}

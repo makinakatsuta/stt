@@ -1,13 +1,13 @@
 import { Y_DEFENSE_P1, Y_DEFENSE_P2, STATE_MENU, STATE_WAITING_OPPONENT, STATE_SERVE_SELECT, STATE_PRE_SERVE_READY, STATE_PRE_SERVE_HEARD, STATE_SERVE_WAITING, STATE_RALLY, STATE_POINT_WON } from './constants.js?v=3.31.47';
 import { sounds } from './sound-system.js?v=3.31.59';
 import { narrator } from './speech-system.js?v=3.31.56';
-import { NetworkSystem } from './network-system.js?v=3.31.60';
+import { NetworkSystem } from './network-system.js?v=3.31.61';
 import { readSetting, writeSetting } from './settings-storage.js?v=3.31.47';
-import { NetworkMethods } from './engine-network.js?v=3.31.60';
-import { RulesMethods } from './engine-rules.js?v=3.31.60';
-import { PhysicsMethods } from './engine-physics.js?v=3.31.60';
-import { RenderMethods } from './engine-render.js?v=3.31.60';
-import { MotionMethods } from './engine-motion.js?v=3.31.60';
+import { NetworkMethods } from './engine-network.js?v=3.31.61';
+import { RulesMethods } from './engine-rules.js?v=3.31.61';
+import { PhysicsMethods } from './engine-physics.js?v=3.31.61';
+import { RenderMethods } from './engine-render.js?v=3.31.61';
+import { MotionMethods } from './engine-motion.js?v=3.31.61';
 
 // 物理計算 1 回あたりの時間（60 回/秒）と、1 フレームで追いつく回数の上限。
 const PHYSICS_STEP_MS = 1000 / 60;
@@ -489,6 +489,15 @@ export class GameEngine {
       }
       if (this.screens.play.classList.contains('hidden')) return;
       if (this.state === STATE_SERVE_SELECT && this.handleServeSelectionKey(e)) return;
+      // Sキーで現在の得点・ゲームカウント・サーブ権を読み上げる。
+      // 日本語入力中でも効くよう code も見る。修飾キー付きと入力欄は対象外。
+      const isScoreKey = (e.code === 'KeyS' || e.key === 's' || e.key === 'S')
+        && !e.ctrlKey && !e.metaKey && !e.altKey;
+      if (isScoreKey && !e.target?.closest?.('input, select, textarea')) {
+        e.preventDefault();
+        if (!e.repeat) narrator.speak(this.getScoreSummary(), false);
+        return;
+      }
       // Preserve native controls; Escape opens the pause menu.
       const control = isControl(e.target);
       if (control && !isEscapeKey) return;
@@ -724,8 +733,11 @@ export class GameEngine {
     sounds.stopGameplayAudio();
 
     const overlay = document.getElementById('quit-confirm-overlay');
+    const scoreSummary = this.getScoreSummary();
+    const scoreLine = document.getElementById('quit-confirm-score');
+    if (scoreLine) scoreLine.textContent = scoreSummary;
     overlay.classList.remove('hidden');
-    narrator.speak("プレイを停止しました。再開、操作方法、TOPに戻るを選べます。エスケープキーでも再開できます。", true);
+    narrator.speak(`プレイを停止しました。${scoreSummary}再開、操作方法、TOPに戻るを選べます。エスケープキーでも再開できます。`, true);
     document.getElementById('btn-cancel-quit').focus();
   }
 

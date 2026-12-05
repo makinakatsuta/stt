@@ -17,7 +17,7 @@
   <meta name="twitter:title" content="サウンドテーブルテニス（STT）">
   <meta name="twitter:description" content="ボールの動きや音を使って遊ぶ卓球ゲーム。配色設定・音声案内・スクリーンリーダー操作を備え、CPU対戦はEasy・Normal・Hardから選べます。">
   <script src="js/display-settings.js?v=3.31.49"></script>
-  <link rel="stylesheet" href="styles.css?v=3.31.55">
+  <link rel="stylesheet" href="styles.css?v=3.31.61">
   <!-- Google Fonts から視認性が高く美しい Outfit フォントを読み込む -->
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Noto+Sans+JP:wght@300;400;700&display=swap" rel="stylesheet">
 </head>
@@ -169,17 +169,17 @@
         <h2 id="difficulty-title">CPUの難易度を選択</h2>
         <div class="difficulty-grid">
           <button id="btn-diff-easy" class="btn btn-menu btn-diff">
-            <span class="menu-icon">🐣</span>
+            <span class="menu-icon" aria-hidden="true">🐣</span>
             <span class="menu-title">簡単 (Easy)</span>
             <span class="menu-desc">ゆっくりした球と広い返球判定でラリーを練習。ラリーは双方の返球を合計8回まで。</span>
           </button>
           <button id="btn-diff-normal" class="btn btn-menu btn-diff">
-            <span class="menu-icon">⚔️</span>
+            <span class="menu-icon" aria-hidden="true">⚔️</span>
             <span class="menu-title">普通 (Normal)</span>
             <span class="menu-desc">コースを読んで動き、相手を左右に動かして得点する試合練習。ときどき遅い球も来ます。</span>
           </button>
           <button id="btn-diff-hard" class="btn btn-menu btn-diff">
-            <span class="menu-icon">🔥</span>
+            <span class="menu-icon" aria-hidden="true">🔥</span>
             <span class="menu-title">難しい (Hard)</span>
             <span class="menu-desc">CPUが速球と遅球を打ち分け。素早い移動と返球のタイミングが勝負です。</span>
           </button>
@@ -211,15 +211,15 @@
           </div>
           <button id="btn-join-room" class="btn btn-primary">ルームに入る / 対戦開始</button>
           <div class="lobby-hint">
-            💡 <strong>対戦の接続方法（場合別）</strong>:<br>
-            <strong>📱スマホ vs スマホ（同じWi-Fi内）</strong><br>
+            <span aria-hidden="true">💡</span> <strong>対戦の接続方法（場合別）</strong>:<br>
+            <strong><span aria-hidden="true">📱</span>スマホ vs スマホ（同じWi-Fi内）</strong><br>
             ① どちらか一方のPC（なければWi-Fiルーター上）で <code>stt.exe</code> を起動する<br>
             ② そのPCのIPアドレスを確認する（例: <code>192.168.1.15</code>）<br>
             ③ <strong>両方のスマホ</strong>の「サーバーアドレス」欄に <code>http://192.168.1.15:8080</code> と入力する<br>
             ④ 同じルームIDを入力して「ルームに入る」を押す<br>
             ⑤ 両スマホが<strong>同じ Wi-Fi</strong> に接続されていることを確認する<br>
             <br>
-            <strong>💻PC vs スマホ（同じWi-Fi内）</strong><br>
+            <strong><span aria-hidden="true">💻</span>PC vs スマホ（同じWi-Fi内）</strong><br>
             ① PCで <code>stt.exe</code> を起動する（PCはアドレス欄を空白のままでOK）<br>
             ② スマホの「サーバーアドレス」欄に <code>http://PCのIP:8080</code> と入力する
           </div>
@@ -236,7 +236,7 @@
         </div>
         <!-- エラー発生時に表示されるメッセージ領域 -->
         <div id="network-error-box" class="network-error-box hidden" role="alert" aria-live="assertive">
-          <span class="error-icon">⚠️</span>
+          <span class="error-icon" aria-hidden="true">⚠️</span>
           <p id="network-error-message" class="error-message-text"></p>
           <p id="network-error-countdown" class="error-countdown-text"></p>
         </div>
@@ -271,7 +271,7 @@
 
         <!-- ゲームの状態や操作指示を表示する領域 -->
         <div id="play-instructions" class="play-instructions" aria-hidden="true">
-          左右矢印キーでラケット移動。自分のサービスは「プレー」前に1～3キーまたはサーブ1～3ボタンで種類を選択。選択後はSpaceキーまたはゲーム画面のタップでアクション。
+          左右矢印キーでラケット移動。自分のサービスは「プレー」前に1～3キーまたはサーブ1～3ボタンで種類を選択。選択後はSpaceキーまたはゲーム画面のタップでアクション。Sキーで得点を確認。
         </div>
 
         <!-- ゲームプレイのレイアウトコンテナ -->
@@ -305,6 +305,7 @@
             <button id="btn-cancel-quit" class="btn btn-primary">再開</button>
             <div class="quit-confirm-content">
               <p id="quit-confirm-message">再開、操作方法の確認、TOPへ戻ることができます。</p>
+              <p id="quit-confirm-score" class="quit-confirm-score"></p>
               <div class="display-setting">
                 <label for="select-paused-speech-mode">読み上げ方式</label>
                 <div class="select-control">
@@ -325,9 +326,9 @@
               </div>
               <p>難易度を選んで最初からやり直す</p>
               <div class="quit-confirm-stages" role="group" aria-label="戻るステージを選択">
-                <button id="btn-quit-easy" class="btn btn-diff result-difficulty-easy">🐣 簡単 (Easy)</button>
-                <button id="btn-quit-normal" class="btn btn-diff result-difficulty-normal">⚔️ 普通 (Normal)</button>
-                <button id="btn-quit-hard" class="btn btn-diff result-difficulty-hard">🔥 難しい (Hard)</button>
+                <button id="btn-quit-easy" class="btn btn-diff result-difficulty-easy"><span aria-hidden="true">🐣</span> 簡単 (Easy)</button>
+                <button id="btn-quit-normal" class="btn btn-diff result-difficulty-normal"><span aria-hidden="true">⚔️</span> 普通 (Normal)</button>
+                <button id="btn-quit-hard" class="btn btn-diff result-difficulty-hard"><span aria-hidden="true">🔥</span> 難しい (Hard)</button>
               </div>
             </div>
           </div>
@@ -338,22 +339,23 @@
       <section id="screen-help" class="game-card hidden" aria-labelledby="help-title">
         <h2 id="help-title">操作方法と公式ルール</h2>
         <div class="help-content">
-          <h3>🎮 操作キー</h3>
+          <h3><span aria-hidden="true">🎮</span> 操作キー</h3>
           <ul>
             <li><strong>左矢印キー (←)</strong>: ラケットを左に移動</li>
             <li><strong>右矢印キー (→)</strong>: ラケットを右に移動</li>
             <li><strong>1・2・3キー（テンキーも対応）</strong>: 自分がサーバーのとき、「プレー」前にサーブ1・2・3を事前選択。数字キーだけでは打ちません。</li>
             <li><strong>サーブ1・サーブ2・サーブ3ボタン</strong>: 選択中だけ表示される種類選択ボタン。スマートフォンはタップで選択できます。VoiceOver・TalkBackでは「サーブ1、ボタン」等をスワイプや探索で選び、ダブルタップして確定します。NVDAでも各ボタンを操作できます。</li>
             <li><strong>スペースキー (Space)</strong>: アクションの決定 (サーブの構え、レシーブの返事「はい」、サーブ打球、ラリー中の打ち返し)</li>
+            <li><strong>Sキー</strong>: 現在の得点・ゲームカウント・サーブ権を読み上げ。得点の案内を聞き逃したときに使えます。スマートフォンでは中断メニューを開くと得点を確認できます。</li>
             <li><strong>エスケープキー (Esc)</strong>: プレイの中断</li>
             <li><strong>ゲーム画面のタップ</strong>: 準備、返事、サーブ、返球、得点後の待ち時間のスキップ。長押し不要のサーブです。</li>
             <li><strong>読み上げ方式</strong>: 起動画面・中断メニューで内蔵音声かスクリーンリーダーを選べます。球音と打球音は共通です。</li>
           </ul>
 
-          <h3>🏓 サウンドテーブルテニス (STT) とは？</h3>
+          <h3><span aria-hidden="true">🏓</span> サウンドテーブルテニス (STT) とは？</h3>
           <p>視覚障害者向けの卓球で、ボールの中に金属球が4個入っており、転がると「シャラシャラ」と音が鳴ります。ネットの下（テーブル面から4.2cmの隙間）を通してボールを交互に転がし合い、得点を競います。</p>
 
-          <h3>📜 試合のルール・流れ</h3>
+          <h3><span aria-hidden="true">📜</span> 試合のルール・流れ</h3>
           <ol>
             <li><strong>サーブ種類の事前選択（ゲーム操作）</strong>: 自分がサーバーになるたびにサーブ1～3を選択します。選択するまで「プレー」は宣告されず、選択時間は10秒制限に含まれません。確定後はそのサービスが終了するまで種類を変更できません。CPUサービス時は選択不要です。</li>
             <li><strong>審判の「プレー」宣告</strong>: プレイヤーサービスでは選択後、CPUサービスでは選択なしで宣告され、ここから10秒を計測します。</li>
@@ -370,7 +372,7 @@
       </section>
     </main>
     <footer class="game-footer" id="game-footer">
-      <p>バージョン 3.31.60</p>
+      <p>バージョン 3.31.61</p>
       <p><a href="/support/">Sound Table Tennisを支援する</a><a href="https://github.com/makinakatsuta/stt">ソースコード・README</a> · <a href="https://github.com/makinakatsuta/stt/issues">不具合の報告</a></p>
       <p>© 2026 Maki Nakatsuta. <a href="https://github.com/makinakatsuta/stt/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT ライセンス</a> に基づいて公開されています。</p>
     </footer>
@@ -387,7 +389,7 @@
       console.error("Failed to load Go WebAssembly:", err);
     });
   </script>
-  <script type="module" src="app.js?v=3.31.60"></script>
+  <script type="module" src="app.js?v=3.31.61"></script>
   <script type="module" src="js/visitor-counter.js?v=3.31.49"></script>
 </body>
 </html>

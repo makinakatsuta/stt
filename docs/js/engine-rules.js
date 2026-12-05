@@ -2,7 +2,7 @@ import { CANVAS_WIDTH, PADDLE_WIDTH, BALL_RADIUS, Y_DEFENSE_P1, Y_DEFENSE_P2, ST
 import { sounds } from './sound-system.js?v=3.31.59';
 import { narrator } from './speech-system.js?v=3.31.56';
 import { readSetting, writeSetting } from './settings-storage.js?v=3.31.47';
-import { NORMAL_SERVE_SPEED_FACTOR, NORMAL_FAST_SERVE_CHANCE, NORMAL_FAST_SERVE_VY_MIN, NORMAL_FAST_SERVE_VY_MAX, HARD_FAST_SERVE_CHANCE, EASY_SERVE_VY_MIN, EASY_SERVE_VY_MAX, EASY_SERVE_VX_MIN, EASY_SERVE_VX_MAX, EASY_SERVE_SPEED_FACTOR, playerServeTargetX } from './engine-tuning.js?v=3.31.60';
+import { NORMAL_SERVE_SPEED_FACTOR, NORMAL_FAST_SERVE_CHANCE, NORMAL_FAST_SERVE_VY_MIN, NORMAL_FAST_SERVE_VY_MAX, HARD_FAST_SERVE_CHANCE, EASY_SERVE_VY_MIN, EASY_SERVE_VY_MAX, EASY_SERVE_VX_MIN, EASY_SERVE_VX_MAX, EASY_SERVE_SPEED_FACTOR, playerServeTargetX } from './engine-tuning.js?v=3.31.61';
 
 // 試合の進行：開始・得点表示・サーブの選択と手順・返球入力・得点・試合終了
 // GameEngine のメソッドとして game-engine.js で組み込まれる（this は GameEngine）。
@@ -105,6 +105,19 @@ export class RulesMethods {
 
   getServerName() {
     return this.isMyTurnToServe() ? 'あなた' : this.mode === 'cpu' ? 'CPU' : '対戦相手';
+  }
+
+  /**
+   * 現在の得点・ゲームカウント・サーブ権を、自分から見た順で1文にまとめます。
+   * 得点の案内を聞き逃したときに、Sキーや中断メニューで確認するために使います。
+   */
+  getScoreSummary() {
+    const mine = this.mode === 'online' && this.role === 2 ? 'p2' : 'p1';
+    const theirs = mine === 'p1' ? 'p2' : 'p1';
+    const opponent = this.mode === 'online' ? '相手' : 'CPU';
+    const games = `ゲームカウント、あなた ${this.gameScores[mine]}、${opponent} ${this.gameScores[theirs]}。`;
+    if (this.matchOver) return `試合終了。${games}`;
+    return `得点、あなた ${this.scores[mine]}、${opponent} ${this.scores[theirs]}。${games}サーブは${this.getServerName()}です。`;
   }
 
   updateServerDisplay() {
@@ -698,15 +711,15 @@ export class RulesMethods {
         ? `<div class="match-result-next-label">次のステージを選択</div>
           <div class="match-result-difficulties" role="group" aria-label="次のステージを選択">
             <button class="btn btn-diff result-difficulty-easy" data-result-difficulty="easy">
-              <span class="menu-icon">🐣</span>
+              <span class="menu-icon" aria-hidden="true">🐣</span>
               <span class="menu-title">簡単 (Easy)</span>
             </button>
             <button class="btn btn-diff result-difficulty-normal" data-result-difficulty="normal">
-              <span class="menu-icon">⚔️</span>
+              <span class="menu-icon" aria-hidden="true">⚔️</span>
               <span class="menu-title">普通 (Normal)</span>
             </button>
             <button class="btn btn-diff result-difficulty-hard" data-result-difficulty="hard">
-              <span class="menu-icon">🔥</span>
+              <span class="menu-icon" aria-hidden="true">🔥</span>
               <span class="menu-title">難しい (Hard)</span>
             </button>
           </div>`
@@ -715,7 +728,7 @@ export class RulesMethods {
         </div>`;
 
       instrEl.innerHTML = `<div class="match-result-overlay">
-        <div class="match-result-title">🏆 試合終了！</div>
+        <div class="match-result-title"><span aria-hidden="true">🏆</span> 試合終了！</div>
         <div class="match-result-winner">勝者: ${winnerName}</div>
         <div class="match-result-score">最終スコア ${this.gameScores.p1} - ${this.gameScores.p2}</div>
         ${nextMatchActions}
@@ -733,7 +746,7 @@ export class RulesMethods {
           this.difficulty = button.dataset.resultDifficulty;
           writeSetting('stt_last_difficulty', this.difficulty);
           instrEl.classList.add('hidden');
-          instrEl.innerHTML = '左右矢印キーでラケット移動。自分のサービスは「プレー」前に1～3キーまたはサーブ1～3ボタンで種類を選択。選択後はSpaceキーまたはゲーム画面のタップでアクション。';
+          instrEl.innerHTML = '左右矢印キーでラケット移動。自分のサービスは「プレー」前に1～3キーまたはサーブ1～3ボタンで種類を選択。選択後はSpaceキーまたはゲーム画面のタップでアクション。Sキーで得点を確認。';
           this.startNewMatch();
         });
       });
@@ -741,7 +754,7 @@ export class RulesMethods {
       if (btnPlayAgain) {
         btnPlayAgain.addEventListener('click', () => {
           instrEl.classList.add('hidden');
-          instrEl.innerHTML = '左右矢印キーでラケット移動。自分のサービスは「プレー」前に1～3キーまたはサーブ1～3ボタンで種類を選択。選択後はSpaceキーまたはゲーム画面のタップでアクション。'; // 元に戻す
+          instrEl.innerHTML = '左右矢印キーでラケット移動。自分のサービスは「プレー」前に1～3キーまたはサーブ1～3ボタンで種類を選択。選択後はSpaceキーまたはゲーム画面のタップでアクション。Sキーで得点を確認。'; // 元に戻す
 
           if (this.mode === 'online') {
             // Feature #13: オンライン対戦時は相手に rematch_accept を送信

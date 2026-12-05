@@ -1582,3 +1582,7 @@ html:not([data-text-size="standard"]) .dimension-guide-aside { width: 100%; }
     scroll-behavior: auto !important;
   }
 }
+
+/* The play area receives focus only so that NVDA enters focus mode on PC.
+   It is not in the Tab order and covers the whole court, so no focus ring is drawn. */
+#game-input-area:focus { outline: none; }

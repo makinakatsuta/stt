@@ -1,7 +1,7 @@
 import { STATE_MENU, STATE_WAITING_OPPONENT, STATE_SERVE_SELECT, STATE_PRE_SERVE_READY, STATE_PRE_SERVE_HEARD, STATE_SERVE_WAITING, STATE_RALLY, STATE_POINT_WON } from './constants.js?v=3.31.47';
 import { sounds } from './sound-system.js?v=3.31.59';
 import { narrator } from './speech-system.js?v=3.31.56';
-import { PADDLE_MIN_X, PADDLE_MAX_X } from './engine-tuning.js?v=3.31.61';
+import { PADDLE_MIN_X, PADDLE_MAX_X } from './engine-tuning.js?v=3.31.62';
 
 // サーバーから届く英語のエラーを、表示・読み上げ用の日本語にする（\n は表示上の改行）。
 const SERVER_ERROR_MESSAGES = {

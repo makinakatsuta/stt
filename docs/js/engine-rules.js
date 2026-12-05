@@ -2,7 +2,7 @@ import { CANVAS_WIDTH, PADDLE_WIDTH, BALL_RADIUS, Y_DEFENSE_P1, Y_DEFENSE_P2, ST
 import { sounds } from './sound-system.js?v=3.31.59';
 import { narrator } from './speech-system.js?v=3.31.56';
 import { readSetting, writeSetting } from './settings-storage.js?v=3.31.47';
-import { NORMAL_SERVE_SPEED_FACTOR, NORMAL_FAST_SERVE_CHANCE, NORMAL_FAST_SERVE_VY_MIN, NORMAL_FAST_SERVE_VY_MAX, HARD_FAST_SERVE_CHANCE, EASY_SERVE_VY_MIN, EASY_SERVE_VY_MAX, EASY_SERVE_VX_MIN, EASY_SERVE_VX_MAX, EASY_SERVE_SPEED_FACTOR, playerServeTargetX } from './engine-tuning.js?v=3.31.61';
+import { NORMAL_SERVE_SPEED_FACTOR, NORMAL_FAST_SERVE_CHANCE, NORMAL_FAST_SERVE_VY_MIN, NORMAL_FAST_SERVE_VY_MAX, HARD_FAST_SERVE_CHANCE, EASY_SERVE_VY_MIN, EASY_SERVE_VY_MAX, EASY_SERVE_VX_MIN, EASY_SERVE_VX_MAX, EASY_SERVE_SPEED_FACTOR, playerServeTargetX } from './engine-tuning.js?v=3.31.62';
 
 // 試合の進行：開始・得点表示・サーブの選択と手順・返球入力・得点・試合終了
 // GameEngine のメソッドとして game-engine.js で組み込まれる（this は GameEngine）。
@@ -144,6 +144,24 @@ export class RulesMethods {
   }
 
   /**
+   * PC（主な入力がマウスやタッチパッド）では、プレイ操作の領域へフォーカスを移します。
+   * role="application" の中にフォーカスがあると NVDA などが自動でフォーカスモードになり、
+   * 矢印キー・Space・Sキーがそのままゲームに届きます。
+   * タッチ端末（VoiceOver・TalkBack）では v3.31.44 の方針どおりフォーカスを動かさず、
+   * 直前の操作部品のフォーカスを外すだけにします。
+   */
+  releaseFocusToGame() {
+    const area = document.getElementById('game-input-area');
+    const isDesktopPointer = typeof globalThis.matchMedia === 'function'
+      && globalThis.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    if (isDesktopPointer && area) {
+      if (document.activeElement !== area) area.focus({ preventScroll: true });
+    } else {
+      document.activeElement?.blur?.();
+    }
+  }
+
+  /**
    * 自分がレシーブする番かどうかを判定します。
    */
   isMyTurnToReceive() {
@@ -172,7 +190,7 @@ export class RulesMethods {
     if (group) {
       // Release only a disappearing selection control before the announcement.
       if (!visible && [1, 2, 3].some(n => document.activeElement ===
-          document.getElementById(`btn-serve-${n}`))) document.activeElement?.blur?.();
+          document.getElementById(`btn-serve-${n}`))) this.releaseFocusToGame();
       group.hidden = !visible;
     }
   }

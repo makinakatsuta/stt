@@ -17,7 +17,7 @@
   <meta name="twitter:title" content="サウンドテーブルテニス（STT）">
   <meta name="twitter:description" content="ボールの動きや音を使って遊ぶ卓球ゲーム。配色設定・音声案内・スクリーンリーダー操作を備え、CPU対戦はEasy・Normal・Hardから選べます。">
   <script src="js/display-settings.js?v=3.31.49"></script>
-  <link rel="stylesheet" href="styles.css?v=3.31.61">
+  <link rel="stylesheet" href="styles.css?v=3.31.62">
   <!-- Google Fonts から視認性が高く美しい Outfit フォントを読み込む -->
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Noto+Sans+JP:wght@300;400;700&display=swap" rel="stylesheet">
 </head>
@@ -275,7 +275,7 @@
         </div>
 
         <!-- ゲームプレイのレイアウトコンテナ -->
-        <div id="game-input-area" role="application" aria-label="プレイ操作">
+        <div id="game-input-area" role="application" aria-label="プレイ操作" tabindex="-1">
         <div class="game-play-layout">
           <div class="game-main-area">
             <!-- 3Dゲーム画面 (Canvas) -->
@@ -372,7 +372,7 @@
       </section>
     </main>
     <footer class="game-footer" id="game-footer">
-      <p>バージョン 3.31.61</p>
+      <p>バージョン 3.31.62</p>
       <p><a href="/support/">Sound Table Tennisを支援する</a><a href="https://github.com/makinakatsuta/stt">ソースコード・README</a> · <a href="https://github.com/makinakatsuta/stt/issues">不具合の報告</a></p>
       <p>© 2026 Maki Nakatsuta. <a href="https://github.com/makinakatsuta/stt/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT ライセンス</a> に基づいて公開されています。</p>
     </footer>
@@ -389,7 +389,7 @@
       console.error("Failed to load Go WebAssembly:", err);
     });
   </script>
-  <script type="module" src="app.js?v=3.31.61"></script>
+  <script type="module" src="app.js?v=3.31.62"></script>
   <script type="module" src="js/visitor-counter.js?v=3.31.49"></script>
 </body>
 </html>

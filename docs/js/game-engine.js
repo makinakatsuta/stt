@@ -1,13 +1,13 @@
 import { Y_DEFENSE_P1, Y_DEFENSE_P2, STATE_MENU, STATE_WAITING_OPPONENT, STATE_SERVE_SELECT, STATE_PRE_SERVE_READY, STATE_PRE_SERVE_HEARD, STATE_SERVE_WAITING, STATE_RALLY, STATE_POINT_WON } from './constants.js?v=3.31.47';
-import { sounds } from './sound-system.js?v=3.31.59';
-import { narrator } from './speech-system.js?v=3.31.65';
-import { NetworkSystem } from './network-system.js?v=3.31.65';
+import { sounds } from './sound-system.js?v=3.31.69';
+import { narrator } from './speech-system.js?v=3.31.69';
+import { NetworkSystem } from './network-system.js?v=3.31.69';
 import { readSetting, writeSetting } from './settings-storage.js?v=3.31.47';
-import { NetworkMethods } from './engine-network.js?v=3.31.65';
-import { RulesMethods } from './engine-rules.js?v=3.31.65';
-import { PhysicsMethods } from './engine-physics.js?v=3.31.65';
-import { RenderMethods } from './engine-render.js?v=3.31.65';
-import { MotionMethods } from './engine-motion.js?v=3.31.65';
+import { NetworkMethods } from './engine-network.js?v=3.31.69';
+import { RulesMethods } from './engine-rules.js?v=3.31.69';
+import { PhysicsMethods } from './engine-physics.js?v=3.31.69';
+import { RenderMethods } from './engine-render.js?v=3.31.69';
+import { MotionMethods } from './engine-motion.js?v=3.31.69';
 
 // 物理計算 1 回あたりの時間（60 回/秒）と、1 フレームで追いつく回数の上限。
 const PHYSICS_STEP_MS = 1000 / 60;
@@ -359,8 +359,13 @@ export class GameEngine {
     document.getElementById('btn-mode-cpu').addEventListener('click', () => {
       this.mode = 'cpu';
       this.role = 1; // CPU戦では自分が常にPlayer 1 (手前)
-      this.changeScreen('difficulty');
-      narrator.speak("CPUの難易度を選択してください。簡単、普通、難しいから選べます。");
+      // 前回選んだ難易度があれば、そのボタンに印を付けてフォーカスし、案内でも伝える。
+      const lastDifficulty = this.getLastDifficulty();
+      this.updateLastDifficultyBadges(lastDifficulty);
+      this.changeScreen('difficulty',
+        lastDifficulty ? document.getElementById(`btn-diff-${lastDifficulty}`) : null);
+      const lastNote = lastDifficulty ? `前回は${this.difficultyLabel(lastDifficulty)}でした。` : '';
+      narrator.speak(`CPUの難易度を選択してください。簡単、普通、難しいから選べます。${lastNote}`);
     });
 
     // 2.5 難易度選択ボタン (Feature #17: 選択した難易度を保存)
@@ -605,7 +610,7 @@ export class GameEngine {
    * 表示画面を切り替えます。
    * @param {string} screenId 画面ID ('welcome', 'menu', 'lobby', 'waiting', 'play', 'help')
    */
-  changeScreen(screenId) {
+  changeScreen(screenId, preferredFocus = null) {
     this.setGameplayChromeHidden(screenId === 'play');
     Object.keys(this.screens).forEach(key => {
       if (key === screenId) {
@@ -613,10 +618,10 @@ export class GameEngine {
         // Release the previous control so document-level Space input works.
         // PC ではプレイ操作の領域へ移し、NVDA を自動でフォーカスモードにする。
         if (key === 'play') this.releaseFocusToGame();
-        // Menus retain their initial focus.
+        // Menus retain their initial focus unless a specific control is requested.
         const focusable = key === 'play'
           ? null
-          : this.screens[key].querySelector('button, input, [tabindex="0"]');
+          : preferredFocus || this.screens[key].querySelector('button, input, [tabindex="0"]');
         if (focusable) focusable.focus();
       } else {
         this.screens[key].classList.add('hidden');
@@ -682,7 +687,8 @@ export class GameEngine {
 
 
 
-    // play-instructions を元の表示状態に戻す (次回プレイ開始まで非表示のまま)
+    // play-instructions を元の文と表示状態に戻す（試合結果の表示を残さない）。
+    this.restorePlayInstructions();
     const instrEl = document.getElementById('play-instructions');
     if (instrEl) instrEl.classList.remove('hidden');
 
@@ -740,6 +746,8 @@ export class GameEngine {
 
   showQuitConfirmation() {
     if (this.isGameplayPaused || this.screens.play.classList.contains('hidden')) return;
+    // 試合終了後は中断するプレイがない。結果画面の「メニューに戻る」などを使う。
+    if (this.matchOver) return;
 
     this.isGameplayPaused = true;
     this.gameplayPausedAt = Date.now();

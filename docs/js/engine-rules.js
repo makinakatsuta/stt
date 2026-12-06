@@ -1,14 +1,26 @@
 import { CANVAS_WIDTH, PADDLE_WIDTH, BALL_RADIUS, Y_DEFENSE_P1, Y_DEFENSE_P2, STATE_SERVE_SELECT, STATE_PRE_SERVE_READY, STATE_PRE_SERVE_HEARD, STATE_SERVE_WAITING, STATE_RALLY, STATE_POINT_WON } from './constants.js?v=3.31.47';
-import { sounds } from './sound-system.js?v=3.31.59';
-import { narrator } from './speech-system.js?v=3.31.65';
+import { sounds } from './sound-system.js?v=3.31.69';
+import { narrator } from './speech-system.js?v=3.31.69';
 import { readSetting, writeSetting } from './settings-storage.js?v=3.31.47';
-import { NORMAL_SERVE_SPEED_FACTOR, NORMAL_FAST_SERVE_CHANCE, NORMAL_FAST_SERVE_VY_MIN, NORMAL_FAST_SERVE_VY_MAX, HARD_FAST_SERVE_CHANCE, EASY_SERVE_VY_MIN, EASY_SERVE_VY_MAX, EASY_SERVE_VX_MIN, EASY_SERVE_VX_MAX, EASY_SERVE_SPEED_FACTOR, playerServeTargetX } from './engine-tuning.js?v=3.31.65';
+import { NORMAL_SERVE_SPEED_FACTOR, NORMAL_FAST_SERVE_CHANCE, NORMAL_FAST_SERVE_VY_MIN, NORMAL_FAST_SERVE_VY_MAX, HARD_FAST_SERVE_CHANCE, EASY_SERVE_VY_MIN, EASY_SERVE_VY_MAX, EASY_SERVE_VX_MIN, EASY_SERVE_VX_MAX, EASY_SERVE_SPEED_FACTOR, playerServeTargetX } from './engine-tuning.js?v=3.31.69';
 
 // 試合の進行：開始・得点表示・サーブの選択と手順・返球入力・得点・試合終了
 // GameEngine のメソッドとして game-engine.js で組み込まれる（this は GameEngine）。
 
 // 選手の応答時間（10秒・5秒）の起点を、案内が実際に流れ始めた時点へ後ろにずらせる上限。
 const RESPONSE_WINDOW_MAX_DELAY_MS = 1500;
+
+// CPU対戦の難易度（保存値・ボタンのID）と、画面・読み上げで使う名前。
+const CPU_DIFFICULTIES = ['easy', 'normal', 'hard'];
+const DIFFICULTY_LABELS = { easy: '簡単', normal: '普通', hard: '難しい' };
+const DIFFICULTY_BUTTONS = {
+  easy: { icon: '🐣', title: '簡単 (Easy)' },
+  normal: { icon: '⚔️', title: '普通 (Normal)' },
+  hard: { icon: '🔥', title: '難しい (Hard)' }
+};
+
+// プレイ画面の操作説明。試合結果の表示から元に戻すときに使う（index.html の初期表示と同じ文）。
+const PLAY_INSTRUCTIONS_TEXT = '左右矢印キーでラケット移動。自分のサービスは「プレー」前に1～3キーまたはサーブ1～3ボタンで種類を選択。選択後はSpaceキーまたはゲーム画面のタップでアクション。Sキーで得点を確認。';
 
 export class RulesMethods {
   /**
@@ -58,6 +70,7 @@ export class RulesMethods {
     this.serverRole = 1;
     this.matchOver = false;
     this.matchWinner = 0;
+    this.setPlayButtonsHidden(false);
     this.onlineSuspended = false;
     this.suspendedPointCallback = null;
 
@@ -85,9 +98,7 @@ export class RulesMethods {
         document.getElementById('name-p2').textContent = "自分 (P2)";
       }
     } else {
-      let diffJp = "普通";
-      if (this.difficulty === "easy") diffJp = "簡単";
-      if (this.difficulty === "hard") diffJp = "難しい";
+      const diffJp = this.difficultyLabel(this.difficulty);
 
       document.getElementById('name-p1').textContent = "プレイヤー";
       document.getElementById('name-p2').textContent = `CPU (${diffJp})`;
@@ -150,6 +161,47 @@ export class RulesMethods {
 
   updateActionButton() {
     this.updateServeSelectionUI();
+  }
+
+  difficultyLabel(difficulty) {
+    return DIFFICULTY_LABELS[difficulty] || DIFFICULTY_LABELS.normal;
+  }
+
+  /**
+   * 前回選んだCPU対戦の難易度を返します。保存がない・不正な値のときは null。
+   */
+  getLastDifficulty() {
+    const saved = readSetting('stt_last_difficulty');
+    return CPU_DIFFICULTIES.includes(saved) ? saved : null;
+  }
+
+  /**
+   * 難易度選択画面で、前回選んだ難易度のボタンにだけ「前回選んだ難易度」を表示します。
+   */
+  updateLastDifficultyBadges(lastDifficulty) {
+    for (const difficulty of CPU_DIFFICULTIES) {
+      const badge = document.getElementById(`last-difficulty-${difficulty}`);
+      if (badge) badge.hidden = difficulty !== lastDifficulty;
+    }
+  }
+
+  /**
+   * 試合結果の表示を消し、プレイ画面の操作説明を元の文に戻します。
+   */
+  restorePlayInstructions() {
+    const instrEl = document.getElementById('play-instructions');
+    if (instrEl) instrEl.textContent = PLAY_INSTRUCTIONS_TEXT;
+  }
+
+  /**
+   * プレイ中だけ使う「得点」「中断メニュー」ボタンを表示・非表示にします。
+   * 試合終了後は隠し、結果画面のボタンだけを操作対象にします。
+   */
+  setPlayButtonsHidden(hidden) {
+    for (const id of ['btn-score', 'btn-quit-game']) {
+      const button = document.getElementById(id);
+      if (button) button.hidden = hidden;
+    }
   }
 
   setGameplayChromeHidden(hidden) {
@@ -727,6 +779,7 @@ export class RulesMethods {
     this.matchOver = true;
     this.matchWinner = matchWinner;
     this.setGameplayChromeHidden(false);
+    this.setPlayButtonsHidden(true);
     narrator.stop('finish-match');
     this.clearGameplayTasks();
     // ゲームループを停止（リザルト表示中に物理計算・描画が走り続けるのを防ぐ）
@@ -735,7 +788,15 @@ export class RulesMethods {
     const winnerName = this.mode === 'cpu'
       ? (matchWinner === 1 ? 'プレイヤー' : 'CPU')
       : (matchWinner === 1 ? 'プレイヤー 1' : 'プレイヤー 2');
-    narrator.speak(`マッチ終了！ 勝者は、${winnerName} です！おめでとうございます！`, true);
+    if (this.mode === 'cpu') {
+      // CPU対戦では、勝ち負けで言い方を変え、最終のゲームカウントも伝える。
+      const games = `ゲームカウント、あなた ${this.gameScores.p1}、CPU ${this.gameScores.p2}。`;
+      narrator.speak(matchWinner === 1
+        ? `マッチ終了！ 勝者は、プレイヤー です！おめでとうございます！${games}`
+        : `マッチ終了。勝者は、CPU です。${games}難易度を選んで、もう一度挑戦できます。`, true);
+    } else {
+      narrator.speak(`マッチ終了！ 勝者は、${winnerName} です！おめでとうございます！`, true);
+    }
 
     // 試合終了の歓声音を再生（ラリーBGMは先に停止）
     sounds.stopRallyMusic();
@@ -747,21 +808,21 @@ export class RulesMethods {
     if (instrEl) {
       instrEl.removeAttribute('aria-hidden');
       instrEl.classList.remove('hidden');
+      // 今回遊んだ難易度に「今回の難易度」と添え、最初にフォーカスする。
+      const currentDifficulty = CPU_DIFFICULTIES.includes(this.difficulty) ? this.difficulty : 'normal';
+      const difficultyButtons = CPU_DIFFICULTIES.map(difficulty => {
+        const { icon, title } = DIFFICULTY_BUTTONS[difficulty];
+        const badge = difficulty === currentDifficulty
+          ? '\n              <span class="difficulty-badge">今回の難易度</span>' : '';
+        return `<button class="btn btn-diff result-difficulty-${difficulty}" data-result-difficulty="${difficulty}">
+              <span class="menu-icon" aria-hidden="true">${icon}</span>
+              <span class="menu-title">${title}</span>${badge}
+            </button>`;
+      }).join('\n            ');
       const nextMatchActions = this.mode === 'cpu'
-        ? `<div class="match-result-next-label">次のステージを選択</div>
-          <div class="match-result-difficulties" role="group" aria-label="次のステージを選択">
-            <button class="btn btn-diff result-difficulty-easy" data-result-difficulty="easy">
-              <span class="menu-icon" aria-hidden="true">🐣</span>
-              <span class="menu-title">簡単 (Easy)</span>
-            </button>
-            <button class="btn btn-diff result-difficulty-normal" data-result-difficulty="normal">
-              <span class="menu-icon" aria-hidden="true">⚔️</span>
-              <span class="menu-title">普通 (Normal)</span>
-            </button>
-            <button class="btn btn-diff result-difficulty-hard" data-result-difficulty="hard">
-              <span class="menu-icon" aria-hidden="true">🔥</span>
-              <span class="menu-title">難しい (Hard)</span>
-            </button>
+        ? `<div id="match-result-next-label" class="match-result-next-label">次の難易度を選択</div>
+          <div class="match-result-difficulties" role="group" aria-labelledby="match-result-next-label">
+            ${difficultyButtons}
           </div>`
         : `<div class="match-result-buttons">
           <button id="btn-play-again" class="btn btn-primary">もう一度プレイ</button>
@@ -770,7 +831,9 @@ export class RulesMethods {
       instrEl.innerHTML = `<div class="match-result-overlay" role="region" aria-labelledby="match-result-title">
         <h3 id="match-result-title" class="match-result-title"><span aria-hidden="true">🏆</span> 試合終了！</h3>
         <div class="match-result-winner">勝者: ${winnerName}</div>
-        <div class="match-result-score">最終スコア ${this.gameScores.p1} - ${this.gameScores.p2}</div>
+        <div class="match-result-score">${this.mode === 'cpu'
+          ? `最終ゲームカウント：あなた ${this.gameScores.p1}ゲーム、CPU ${this.gameScores.p2}ゲーム`
+          : `最終スコア ${this.gameScores.p1} - ${this.gameScores.p2}`}</div>
         ${nextMatchActions}
         <div class="match-result-buttons">
           <button id="btn-quit-to-menu" class="btn btn-secondary">メニューに戻る</button>
@@ -786,7 +849,7 @@ export class RulesMethods {
           this.difficulty = button.dataset.resultDifficulty;
           writeSetting('stt_last_difficulty', this.difficulty);
           instrEl.classList.add('hidden');
-          instrEl.innerHTML = '左右矢印キーでラケット移動。自分のサービスは「プレー」前に1～3キーまたはサーブ1～3ボタンで種類を選択。選択後はSpaceキーまたはゲーム画面のタップでアクション。Sキーで得点を確認。';
+          this.restorePlayInstructions();
           this.startNewMatch();
         });
       });
@@ -794,7 +857,7 @@ export class RulesMethods {
       if (btnPlayAgain) {
         btnPlayAgain.addEventListener('click', () => {
           instrEl.classList.add('hidden');
-          instrEl.innerHTML = '左右矢印キーでラケット移動。自分のサービスは「プレー」前に1～3キーまたはサーブ1～3ボタンで種類を選択。選択後はSpaceキーまたはゲーム画面のタップでアクション。Sキーで得点を確認。'; // 元に戻す
+          this.restorePlayInstructions();
 
           if (this.mode === 'online') {
             // Feature #13: オンライン対戦時は相手に rematch_accept を送信
@@ -813,7 +876,9 @@ export class RulesMethods {
         });
       }
 
-      const firstResultAction = resultDifficultyButtons[0] || btnPlayAgain || btnQuitMenu;
+      const currentResultButton = Array.from(resultDifficultyButtons)
+        .find(button => button.dataset.resultDifficulty === currentDifficulty);
+      const firstResultAction = currentResultButton || resultDifficultyButtons[0] || btnPlayAgain || btnQuitMenu;
       if (firstResultAction) firstResultAction.focus();
     }
 

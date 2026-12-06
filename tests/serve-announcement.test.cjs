@@ -153,7 +153,7 @@ calls.length = 0;
 finished.finishMatch(1);
 assert.equal(chromeAttributes.has('inert'), false);
 assert.equal(calls.length, 1);
-assert.equal(calls[0][0], 'マッチ終了！ 勝者は、プレイヤー です！おめでとうございます！');
+assert.equal(calls[0][0], 'マッチ終了！ 勝者は、プレイヤー です！おめでとうございます！ゲームカウント、あなた 0、CPU 0。');
 assert.equal(instructionAttributes.has('aria-hidden'), false);
 finished.prepareServeSequence();
 assert.equal(chromeAttributes.has('inert'), true);

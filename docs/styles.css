@@ -1220,6 +1220,23 @@ html[data-text-size="largest"] .quit-confirm-buttons { margin-top: 12px; gap: 10
   box-shadow: 0 0 20px rgba(255, 170, 0, 0.2);
 }
 
+/* 難易度ボタンの「前回選んだ難易度」「今回の難易度」の印 */
+.difficulty-badge {
+  justify-self: center;
+  align-self: center;
+  margin: 0 auto 8px;
+  padding: 2px 10px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: var(--text-main);
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.difficulty-badge[hidden] { display: none; }
+/* .btn の display: inline-flex より優先して、試合終了後の「得点」「中断メニュー」を隠す。 */
+.play-buttons .btn[hidden] { display: none; }
+
 .match-result-buttons {
   display: flex;
   gap: 16px;
@@ -1284,7 +1301,8 @@ html[data-text-size="largest"] .quit-confirm-buttons { margin-top: 12px; gap: 10
 }
 
 /* Display preferences: rem-based UI text scales without changing game physics. */
-#screen-welcome .display-settings-panel + #btn-enable-audio { margin-top: 24px; }
+#screen-welcome .display-settings-panel ~ #btn-enable-audio { margin-top: 24px; }
+#screen-welcome .mobile-settings-panel { max-width: 40rem; margin-top: 0; margin-bottom: 0; }
 
 #screen-welcome h3 { font-size: 1.125rem; line-height: 1.5; color: var(--text-main); }
 #screen-welcome h4 { font-size: 1rem; line-height: 1.5; color: var(--text-main); }

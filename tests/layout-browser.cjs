@@ -55,7 +55,7 @@ async function inspectWelcome(page, label) {
     ['H2', 'ようこそ、サウンドテーブルテニスへ'], ['H3', 'CPU対戦の難易度'],
     ['H3', '画面の見やすさ'], ['H4', '配色・コントラスト'], ['H4', '文字の大きさ'],
     ['H3', '音声案内'], ['H4', '読み上げ方式'], ['H4', '内蔵音声の速さ'],
-    ['H3', 'スマートフォンでのラケット操作'],
+    ['H3', '練習'], ['H3', 'スマートフォンでのラケット操作'],
   ], label + ': heading hierarchy');
   assert.equal(await page.getByRole('slider', { name: '内蔵音声の速さ', exact: true }).count(), 1);
   assert.equal(await page.getByRole('checkbox', { name: 'スマホを傾けてラケットを左右に動かす', exact: true }).count(), 1);
@@ -240,7 +240,8 @@ async function captureChrome(page, filename, fullPage = false) {
         await page.evaluate(screen => gameEngine.changeScreen(screen), screen);
         await inspect(page, label + '/' + screen);
       }
-      await page.evaluate(() => { gameEngine.showQuitConfirmation(); });
+      // 前の組み合わせの finishMatch() で試合終了になっているため、中断メニューを開ける状態に戻す。
+      await page.evaluate(() => { gameEngine.matchOver = false; gameEngine.setPlayButtonsHidden(false); gameEngine.showQuitConfirmation(); });
       await inspect(page, label + '/pause');
       await inspectPause(page, label + '/pause');
       if (size === 'largest' && palette === 'default') {

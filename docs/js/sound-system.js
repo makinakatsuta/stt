@@ -850,6 +850,41 @@ export class SoundSystem {
   }
 
   /**
+   * 空振り音（ラケットが空を切る短い「シュッ」）。返球を押したのに当たらなかったことを伝える。
+   * 実音源だけを鳴らす方針（assetsOnly）の例外として、この音だけは合成音でも鳴らす（v3.31.69）。
+   * 打球音・CPUの打球音より小さく短くし、ラケットの位置から聞こえるようにする。
+   * @param {number} x ラケット中心のX座標 (パン用)
+   * @param {number} y ラケットのY座標
+   */
+  playWhiffSound(x, y = Y_DEFENSE_P1) {
+    if (!this.ctx || this.isMuted || !this.noiseBuffer) return;
+    this.ensureAudioRunning();
+    const now = this.ctx.currentTime;
+    const duration = 0.12;
+
+    const panner = this.create3DPanner(x, y);
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = this.noiseBuffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.2;
+    // 高い音から低い音へ下げて、空を切る感じを出す。
+    filter.frequency.setValueAtTime(3200, now);
+    filter.frequency.exponentialRampToValueAtTime(900, now + duration);
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.35, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(panner);
+    panner.connect(this.ctx.destination);
+    noise.start(now, Math.random() * 1.5);
+    noise.stop(now + duration + 0.02);
+  }
+
+  /**
    * 打球音 (木製ラケットの「コン」という乾いた音) を合成します。
    * @param {number} x 衝突したX座標 (パン用)
    * @param {number} y 衝突したY座標 (デフォルト: Y_DEFENSE_P1)

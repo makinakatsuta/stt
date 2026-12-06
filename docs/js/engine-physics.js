@@ -1,7 +1,7 @@
 import { CANVAS_WIDTH, CANVAS_HEIGHT, PADDLE_WIDTH, BALL_RADIUS, TABLE_FRICTION, Y_NET, Y_DEFENSE_P1, Y_DEFENSE_P2, STATE_MENU, STATE_SERVE_SELECT, STATE_PRE_SERVE_READY, STATE_PRE_SERVE_HEARD, STATE_SERVE_WAITING, STATE_RALLY, STATE_POINT_WON } from './constants.js?v=3.31.47';
-import { sounds } from './sound-system.js?v=3.31.59';
-import { narrator } from './speech-system.js?v=3.31.65';
-import { GAME_TIME_LIMIT_MS, EXPEDITE_RETURN_LIMIT, EASY_CPU_DIFFICULTY_FACTOR, EASY_CPU_RETURN_CHANCE, EASY_RALLY_RETURN_LIMIT, NORMAL_PADDLE_SPEED, NORMAL_CPU_SPEED, HARD_CPU_SPEED, HARD_DIFFICULTY_FACTOR, NORMAL_HIT_ZONE, HARD_HIT_ZONE, NORMAL_PADDLE_MARGIN, HARD_PADDLE_MARGIN, ONLINE_HIT_ZONE, ONLINE_PADDLE_MARGIN, NORMAL_RETURN_MAX_SPEED, NORMAL_OUT_SPEED, EASY_SIDE_OUT_CHANCE, NORMAL_SIDE_OUT_CHANCE, HARD_SIDE_OUT_CHANCE, PADDLE_MIN_X, PADDLE_MAX_X, calculateRallyReturnVelocity, predictedBallX, normalCpuVelocity } from './engine-tuning.js?v=3.31.65';
+import { sounds } from './sound-system.js?v=3.31.69';
+import { narrator } from './speech-system.js?v=3.31.69';
+import { GAME_TIME_LIMIT_MS, EXPEDITE_RETURN_LIMIT, EASY_CPU_DIFFICULTY_FACTOR, EASY_CPU_RETURN_CHANCE, EASY_RALLY_RETURN_LIMIT, NORMAL_PADDLE_SPEED, NORMAL_CPU_SPEED, HARD_CPU_SPEED, HARD_DIFFICULTY_FACTOR, NORMAL_HIT_ZONE, HARD_HIT_ZONE, NORMAL_PADDLE_MARGIN, HARD_PADDLE_MARGIN, ONLINE_HIT_ZONE, ONLINE_PADDLE_MARGIN, NORMAL_RETURN_MAX_SPEED, NORMAL_OUT_SPEED, EASY_SIDE_OUT_CHANCE, NORMAL_SIDE_OUT_CHANCE, HARD_SIDE_OUT_CHANCE, PADDLE_MIN_X, PADDLE_MAX_X, calculateRallyReturnVelocity, predictedBallX, normalCpuVelocity } from './engine-tuning.js?v=3.31.69';
 
 // 物理計算とCPUの動き：返球判定・ボールの移動・CPUの返球・時間切れ
 // GameEngine のメソッドとして game-engine.js で組み込まれる（this は GameEngine）。
@@ -11,44 +11,9 @@ export class PhysicsMethods {
   // ==========================================================================
 
   getBallAssistKeys() {
-    // Paddle movement is manual only. Never steer it toward the ball.
-    return { ...this.keys };
-
-    // 通常ラリーでは自動アシストを使わず、左右入力だけを使う。
+    // ラケットの移動は左右入力だけで行い、ボールへ自動で寄せることはしない。
     // 返球は Space／タップから tryPlayerReturn() を呼んだ時だけ行う。
     return { ...this.keys };
-    /*
-    const keys = { ...this.keys };
-    if (!this.ball.active || this.state !== STATE_RALLY) return keys;
-
-    const isIncoming = this.role === 1
-      ? this.ball.vy > 0 && this.ball.y >= Y_NET
-      : this.ball.vy < 0 && this.ball.y <= Y_NET;
-    if (!isIncoming || keys.ArrowLeft || keys.ArrowRight) return keys;
-
-    const paddle = this.role === 1 ? this.p1 : this.p2;
-    const defenseY = this.role === 1 ? Y_DEFENSE_P1 : Y_DEFENSE_P2;
-
-    // ラケットに到達する頃の X 座標を先読みする。現在位置だけを追うと、
-    // 横に速い球や壁で反射する球に対してラケットが後手になる。
-    const framesToPaddle = Math.max(0, (defenseY - this.ball.y) / this.ball.vy);
-    let targetCenter = this.ball.x + this.ball.vx * framesToPaddle;
-    const maxX = CANVAS_WIDTH - BALL_RADIUS;
-    const minX = BALL_RADIUS;
-    const span = maxX - minX;
-    if (span > 0) {
-      // 壁反射を折り返し座標に変換して、実際に届く位置を求める。
-      let reflected = ((targetCenter - minX) % (span * 2) + span * 2) % (span * 2);
-      if (reflected > span) reflected = span * 2 - reflected;
-      targetCenter = minX + reflected;
-    }
-    const targetX = targetCenter - PADDLE_WIDTH / 2;
-    if (targetX < paddle.x - 2) keys.ArrowLeft = true;
-    if (targetX > paddle.x + 2) keys.ArrowRight = true;
-    return keys;
-  }
-
-    */
   }
 
   tryPlayerReturn() {
@@ -72,15 +37,8 @@ export class PhysicsMethods {
       this.ball.x <= paddle.x + PADDLE_WIDTH + paddleMargin;
 
     if (!isIncoming || !isNearPaddle || !hitPaddle) {
-      console.debug('[STT return rejected]', {
-        role: this.role,
-        ball: { x: this.ball.x, y: this.ball.y, vx: this.ball.vx, vy: this.ball.vy },
-        paddleX: paddle.x,
-        defenseY,
-        isIncoming,
-        isNearPaddle,
-        hitPaddle
-      });
+      // 空振り：押したのに当たらなかったことを、ラケットの位置から短い音で伝える。
+      sounds.playWhiffSound(paddle.x + PADDLE_WIDTH / 2, defenseY);
       return false;
     }
 
@@ -104,13 +62,6 @@ export class PhysicsMethods {
     sounds.playSuccessChime(this.ball.x, this.difficulty === 'easy', defenseY);
     this.recordRallyReturn(this.role);
     this.addRipple(this.ball.x, this.ball.y, this.role === 1 ? 'hit_p1' : 'hit');
-    console.debug('[STT return success]', {
-      role: this.role,
-      x: this.ball.x,
-      y: this.ball.y,
-      vx: this.ball.vx,
-      vy: this.ball.vy
-    });
 
     if (this.mode === 'online') {
       this.net.send('action', {

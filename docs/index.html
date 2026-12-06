@@ -16,8 +16,8 @@
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="サウンドテーブルテニス（STT）">
   <meta name="twitter:description" content="ボールの動きや音を使って遊ぶ卓球ゲーム。配色設定・音声案内・スクリーンリーダー操作を備え、CPU対戦はEasy・Normal・Hardから選べます。">
-  <script src="js/display-settings.js?v=3.31.64"></script>
-  <link rel="stylesheet" href="styles.css?v=3.31.64">
+  <script src="js/display-settings.js?v=3.31.65"></script>
+  <link rel="stylesheet" href="styles.css?v=3.31.65">
   <!-- Google Fonts から視認性が高く美しい Outfit フォントを読み込む -->
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Noto+Sans+JP:wght@300;400;700&display=swap" rel="stylesheet">
 </head>
@@ -31,7 +31,7 @@
 
   <div class="app-container">
     <header class="game-header" id="game-header">
-      <h1 id="page-title" tabindex="-1">SOUND TABLE <span class="title-ending">TENNIS <span class="accent">STT</span></span></h1>
+      <h1 id="page-title" tabindex="-1" lang="en">SOUND TABLE <span class="title-ending">TENNIS <span class="accent">STT</span></span></h1>
       <p class="subtitle">音で狙い、音で打ち返す。共生するバーチャルスポーツ。</p>
     </header>
 
@@ -117,6 +117,15 @@
             </div>
             <p id="speech-rate-hint" class="mobile-hint-text">1.0倍が標準速度です。スライダーまたは「遅くする」「速くする」で、0.5倍から2.0倍まで0.1倍ずつ調整できます。どの読み上げ方式でも内蔵音声の速度を保存できます。スクリーンリーダーの速さは、お使いのスクリーンリーダーで調整してください。</p>
           </div>
+        </fieldset>
+        <h3 class="settings-heading">練習</h3>
+        <fieldset class="display-settings-panel practice-panel">
+          <legend class="sr-only">練習</legend>
+          <div class="checkbox-container">
+            <input type="checkbox" id="chk-no-time-limit" aria-describedby="no-time-limit-hint">
+            <label for="chk-no-time-limit">サービスの時間制限をなくす（CPU対戦の練習用）</label>
+          </div>
+          <p id="no-time-limit-hint">「プレー」から10秒、「いきます」「はい」から5秒の制限をなくし、時間切れ（オーバータイム）で失点しなくなります。公式ルールとは異なります。オンライン対戦には適用しません。次回も同じ設定で開きます。</p>
         </fieldset>
         <button id="btn-enable-audio" class="btn btn-primary btn-large" autofocus>
           <span class="btn-text">ゲームを開始する</span>
@@ -242,7 +251,7 @@
         <h2 id="play-title" class="sr-only">ゲームプレイ画面</h2>
         
         <!-- スコアボード -->
-        <div class="scoreboard" aria-hidden="true" role="timer" aria-label="スコアと試合状況">
+        <div class="scoreboard" aria-hidden="true">
           <div class="score-panel player-1">
             <div class="score-name" id="name-p1">Player 1 (自分)</div>
             <div class="game-count" id="game-p1">ゲーム獲得: 0</div>
@@ -343,6 +352,7 @@
             <li><strong>スペースキー (Space)</strong>: アクションの決定 (サーブの構え、レシーブの返事「はい」、サーブ打球、ラリー中の打ち返し)</li>
             <li><strong>Sキー・得点ボタン</strong>: 現在の得点・ゲームカウント・サーブ権を読み上げ。得点の案内を聞き逃したときに使えます。スマートフォンでは、ゲーム画面の「得点」ボタンをタップ（VoiceOver・TalkBackではダブルタップ）します。中断メニューを開いたときにも得点を案内します。</li>
             <li><strong>エスケープキー (Esc)</strong>: プレイの中断</li>
+            <li><strong>練習（起動画面）</strong>: 「サービスの時間制限をなくす」をオンにすると、CPU対戦で「プレー」から10秒・「いきます」「はい」から5秒の制限がなくなり、オーバータイムで失点しません。公式ルールとは異なる練習用の設定です。</li>
             <li><strong>ゲーム画面のタップ</strong>: 準備、返事、サーブ、返球、得点後の待ち時間のスキップ。長押し不要のサーブです。</li>
             <li><strong>読み上げ方式</strong>: 起動画面・中断メニューで内蔵音声かスクリーンリーダーを選べます。球音と打球音は共通です。</li>
           </ul>
@@ -367,17 +377,17 @@
       </section>
     </main>
     <footer class="game-footer" id="game-footer">
-      <p>バージョン 3.31.64</p>
+      <p>バージョン 3.31.65</p>
       <p><a href="/support/">Sound Table Tennisを支援する</a><a href="https://github.com/makinakatsuta/stt">ソースコード・README</a> · <a href="https://github.com/makinakatsuta/stt/issues">不具合の報告</a></p>
-      <p>© 2026 Maki Nakatsuta. <a href="https://github.com/makinakatsuta/stt/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT ライセンス</a> に基づいて公開されています。</p>
+      <p>© 2026 Maki Nakatsuta. <a href="https://github.com/makinakatsuta/stt/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT ライセンス<span class="sr-only">（新しいタブで開きます）</span></a> に基づいて公開されています。</p>
     </footer>
   </div>
 
   <!-- WebAssembly とゲームのコアロジックスクリプトのインポート -->
   <script src="wasm_exec.js?v=3.31.49"></script>
-  <script src="js/wasm-loader.js?v=3.31.64"></script>
-  <script src="js/load-error.js?v=3.31.64"></script>
-  <script type="module" src="app.js?v=3.31.64"></script>
+  <script src="js/wasm-loader.js?v=3.31.65"></script>
+  <script src="js/load-error.js?v=3.31.65"></script>
+  <script type="module" src="app.js?v=3.31.65"></script>
   <script type="module" src="js/visitor-counter.js?v=3.31.49"></script>
 </body>
 </html>

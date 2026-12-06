@@ -1,13 +1,13 @@
 import { Y_DEFENSE_P1, Y_DEFENSE_P2, STATE_MENU, STATE_WAITING_OPPONENT, STATE_SERVE_SELECT, STATE_PRE_SERVE_READY, STATE_PRE_SERVE_HEARD, STATE_SERVE_WAITING, STATE_RALLY, STATE_POINT_WON } from './constants.js?v=3.31.47';
 import { sounds } from './sound-system.js?v=3.31.59';
-import { narrator } from './speech-system.js?v=3.31.56';
-import { NetworkSystem } from './network-system.js?v=3.31.64';
+import { narrator } from './speech-system.js?v=3.31.65';
+import { NetworkSystem } from './network-system.js?v=3.31.65';
 import { readSetting, writeSetting } from './settings-storage.js?v=3.31.47';
-import { NetworkMethods } from './engine-network.js?v=3.31.64';
-import { RulesMethods } from './engine-rules.js?v=3.31.64';
-import { PhysicsMethods } from './engine-physics.js?v=3.31.64';
-import { RenderMethods } from './engine-render.js?v=3.31.64';
-import { MotionMethods } from './engine-motion.js?v=3.31.64';
+import { NetworkMethods } from './engine-network.js?v=3.31.65';
+import { RulesMethods } from './engine-rules.js?v=3.31.65';
+import { PhysicsMethods } from './engine-physics.js?v=3.31.65';
+import { RenderMethods } from './engine-render.js?v=3.31.65';
+import { MotionMethods } from './engine-motion.js?v=3.31.65';
 
 // 物理計算 1 回あたりの時間（60 回/秒）と、1 フレームで追いつく回数の上限。
 const PHYSICS_STEP_MS = 1000 / 60;
@@ -201,6 +201,17 @@ export class GameEngine {
           this.motionDirection = 0;
           document.getElementById('btn-calibrate-tilt').classList.add('hidden');
         }
+      });
+    }
+
+    // 練習用：サービスの時間制限をなくす（CPU対戦のみ・既定はオフ・次回も同じ設定）。
+    this.noServeTimeLimit = readSetting('stt_no_serve_time_limit') === 'true';
+    const noTimeLimitCheckbox = document.getElementById('chk-no-time-limit');
+    if (noTimeLimitCheckbox) {
+      noTimeLimitCheckbox.checked = this.noServeTimeLimit;
+      noTimeLimitCheckbox.addEventListener('change', () => {
+        this.noServeTimeLimit = noTimeLimitCheckbox.checked;
+        writeSetting('stt_no_serve_time_limit', noTimeLimitCheckbox.checked ? 'true' : 'false');
       });
     }
 

@@ -29,7 +29,7 @@ async function verifyRateControls(page) {
     assert.equal(await slower.isDisabled(), rate === 0.5);
     assert.equal(await faster.isDisabled(), rate === 2.0);
     const settings = await page.evaluate(async () => {
-      const { narrator } = await import(document.querySelector('script[src*="app.js"]').src.replace(/app\.js.*$/, 'js/speech-system.js?v=3.31.56'));
+      const { narrator } = await import(document.querySelector('script[src*="app.js"]').src.replace(/app\.js.*$/, 'js/speech-system.js?v=3.31.65'));
       return { rate: narrator.speechRate, saved: localStorage.getItem('stt_speech_rate') };
     });
     assert.equal(settings.rate, rate);
@@ -101,7 +101,7 @@ async function verifySpeechRepeatedTests(page) {
   await page.selectOption('#select-speech-mode', 'builtin');
   const button = page.getByRole('button', { name: '読み上げをテスト', exact: true });
   await page.evaluate(async () => {
-    const { narrator } = await import('./js/speech-system.js?v=3.31.56');
+    const { narrator } = await import('./js/speech-system.js?v=3.31.65');
     narrator.stop('repeat-test-setup');
     const fixture = { narrator, originalSynth: narrator.synth, originalAndroid: narrator.isAndroid,
       spoken: [], cancels: 0, saved: localStorage.getItem('stt_speech_rate') };
@@ -165,7 +165,7 @@ async function verifySpeechRepeatedTests(page) {
 async function verifySpeechLifecycle(page) {
   await page.selectOption('#select-speech-mode', 'builtin');
   const result = await page.evaluate(async () => {
-    const { narrator } = await import('./js/speech-system.js?v=3.31.56');
+    const { narrator } = await import('./js/speech-system.js?v=3.31.65');
     narrator.stop('browser-test-setup');
     const original = narrator.synth;
     const android = narrator.isAndroid;
@@ -228,8 +228,9 @@ async function verifySpeechLifecycle(page) {
     }))), [
       { first: 'LEGEND', caption: '画面の見やすさ', previous: 'H3', heading: '画面の見やすさ' },
       { first: 'LEGEND', caption: '音声案内', previous: 'H3', heading: '音声案内' },
+      { first: 'LEGEND', caption: '練習', previous: 'H3', heading: '練習' },
     ]);
-    for (const name of ['画面の見やすさ', '音声案内']) assert.equal(await page.getByRole('group', { name, exact: true }).count(), 1);
+    for (const name of ['画面の見やすさ', '音声案内', '練習']) assert.equal(await page.getByRole('group', { name, exact: true }).count(), 1);
     const slider = page.getByRole('slider', { name: '内蔵音声の速さ', exact: true });
     await page.selectOption('#select-speech-mode', 'builtin');
     assert.ok(await slider.isEnabled());

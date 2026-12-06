@@ -744,7 +744,8 @@ html[data-text-size="largest"] .quit-confirm-buttons { margin-top: 12px; gap: 10
   width: 100%;
 }
 
-.mobile-settings-panel .checkbox-container {
+.mobile-settings-panel .checkbox-container,
+.practice-panel .checkbox-container {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -752,7 +753,8 @@ html[data-text-size="largest"] .quit-confirm-buttons { margin-top: 12px; gap: 10
   margin-bottom: 12px;
 }
 
-.mobile-settings-panel input[type="checkbox"] {
+.mobile-settings-panel input[type="checkbox"],
+.practice-panel input[type="checkbox"] {
   width: 24px;
   height: 24px;
   accent-color: var(--color-accent);
@@ -1156,6 +1158,7 @@ html[data-text-size="largest"] .quit-confirm-buttons { margin-top: 12px; gap: 10
 }
 
 .match-result-title {
+  margin: 0;
   font-family: var(--font-title);
   font-size: 1.8rem;
   font-weight: 800;
@@ -1433,7 +1436,8 @@ html:not([data-text-size="standard"]) #welcome-title { font-size: 1.25rem; }
 #game-input-area, .help-content, .play-instructions { width: 100%; }
 .help-content { max-height: none; overflow: visible; }
 .mobile-settings-panel input[type="checkbox"] { flex-shrink: 0; }
-.mobile-settings-panel .checkbox-container { align-items: flex-start; }
+.mobile-settings-panel .checkbox-container,
+.practice-panel .checkbox-container { align-items: flex-start; }
 .match-result-overlay, .match-result-buttons { width: 100%; min-width: 0; }
 .match-result-difficulties { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* Keep the three native serve choices in DOM order, independently of other buttons. */

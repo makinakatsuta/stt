@@ -112,13 +112,24 @@ export class SpeechSystem {
    * @param {string} text 発声するテキスト
    * @param {boolean} isReferee 主審としての発声かどうか (主審は少し高く、低テンポ)
    */
-  speak(text, isReferee = true, isTest = false) {
+  /**
+   * onStart（省略可）：案内が実際に流れ始めたときに1回だけ呼ばれる。
+   * 内蔵音声では発声の開始（onstart）、スクリーンリーダー方式では通知領域に書き込んだとき。
+   * 停止された案内や、音声が使えない環境では呼ばれない。
+   */
+  speak(text, isReferee = true, isTest = false, onStart = null) {
     const announcementId = this.announcementId;
+    let started = false;
+    const notifyStart = () => {
+      if (started || typeof onStart !== 'function') return;
+      started = true;
+      try { onStart(); } catch (error) { console.warn('speech onStart failed:', error); }
+    };
     let fallbackSent = false;
     const announceFallback = () => {
       if (announcementId !== this.announcementId || fallbackSent) return;
       fallbackSent = true;
-      this.announceToScreenReader(text, announcementId);
+      this.announceToScreenReader(text, announcementId, notifyStart);
     };
     if (this.speechMode === 'screen-reader') announceFallback();
     if (this.speechMode === 'builtin' && !this.synth) {
@@ -190,6 +201,7 @@ export class SpeechSystem {
           }
           startedAt = Date.now();
           logEvent('start', event);
+          notifyStart();
           if (this.isAndroid || isTest) watch(Math.max(30000, text.length * 1000 / utterance.rate + 10000));
         };
         utterance.onpause = (event) => logEvent('pause', event);
@@ -314,9 +326,9 @@ export class SpeechSystem {
     }
   }
 
-  announceToScreenReader(text, announcementId) {
+  announceToScreenReader(text, announcementId, onStart = null) {
     if (!this.srAnnouncer || announcementId !== this.announcementId) return;
-    this.announcementQueue.push({ text, announcementId });
+    this.announcementQueue.push({ text, announcementId, onStart });
     if (this.announcementTimer === null) this.processAnnouncementQueue();
   }
 
@@ -329,6 +341,7 @@ export class SpeechSystem {
     this.announcementTimer = setTimeout(() => {
       if (next.announcementId !== this.announcementId) return;
       this.srAnnouncer.textContent = next.text;
+      next.onStart?.();
       // aria-live には読み上げ完了イベントがないため、通知間隔を確保する。
       this.announcementTimer = setTimeout(() => {
         this.announcementTimer = null;

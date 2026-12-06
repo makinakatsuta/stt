@@ -127,13 +127,16 @@ assert.ok(!source.includes("getElementById('canvas-container').focus()"));
 assert.ok(!source.includes("getElementById('canvas-container')?.focus()"));
 assert.equal(labelChanges, 0);
 const changeScreen = method('changeScreen', '\n  openHelp(');
+// matchMedia のない環境（タッチ端末相当）では、従来どおりフォーカスを外すだけ。
+// PC でプレイ操作の領域へ移す動作は desktop-focus-mode.test.cjs で確かめる。
+const releaseFocusToGame = method('releaseFocusToGame', '\n  /**');
 let blurCount = 0;
 context.document.body = { closest: () => null };
 context.document.activeElement = { blur() {
   blurCount++;
   context.document.activeElement = context.document.body;
 } };
-changeScreen.call({ screens: { play }, setGameplayChromeHidden() {}, updateActionButton() {} }, 'play');
+changeScreen.call({ screens: { play }, setGameplayChromeHidden() {}, updateActionButton() {}, releaseFocusToGame }, 'play');
 assert.equal(focusCount, 0);
 assert.equal(blurCount, 1);
 const afterMenu = actions;
@@ -148,7 +151,7 @@ context.document.activeElement = { blur() {
 } };
 resume.call({ isGameplayPaused: true, gameplayPausedAt: now - 250,
   state: state('STATE_PRE_SERVE_READY'), stateStartTime: 100, gameStartTime: 0,
-  startLoop() {}, resumeGameplayTasks() {} });
+  startLoop() {}, resumeGameplayTasks() {}, releaseFocusToGame });
 assert.equal(blurCount, 2, 'resume releases the old pause control');
 assert.equal(focusCount, 0, 'resume never focuses the game area');
 const afterResume = actions;

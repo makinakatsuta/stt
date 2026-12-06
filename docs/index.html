@@ -16,8 +16,8 @@
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="サウンドテーブルテニス（STT）">
   <meta name="twitter:description" content="ボールの動きや音を使って遊ぶ卓球ゲーム。配色設定・音声案内・スクリーンリーダー操作を備え、CPU対戦はEasy・Normal・Hardから選べます。">
-  <script src="js/display-settings.js?v=3.31.49"></script>
-  <link rel="stylesheet" href="styles.css?v=3.31.55">
+  <script src="js/display-settings.js?v=3.31.65"></script>
+  <link rel="stylesheet" href="styles.css?v=3.31.65">
   <!-- Google Fonts から視認性が高く美しい Outfit フォントを読み込む -->
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Noto+Sans+JP:wght@300;400;700&display=swap" rel="stylesheet">
 </head>
@@ -31,11 +31,13 @@
 
   <div class="app-container">
     <header class="game-header" id="game-header">
-      <h1 id="page-title" tabindex="-1">SOUND TABLE <span class="title-ending">TENNIS <span class="accent">STT</span></span></h1>
+      <h1 id="page-title" tabindex="-1" lang="en">SOUND TABLE <span class="title-ending">TENNIS <span class="accent">STT</span></span></h1>
       <p class="subtitle">音で狙い、音で打ち返す。共生するバーチャルスポーツ。</p>
     </header>
 
     <main class="game-main">
+      <!-- ゲームが遊べないときの知らせ（js/load-error.js が書き込む）。通知が確実に届くよう、空のまま常に置いておく。 -->
+      <div id="load-error" class="load-error" role="alert"></div>
       <!-- 1. ウェルカム / オーディオ有効化画面 (Web Audio APIの自動再生ブロック解除用) -->
       <section id="screen-welcome" class="game-card fade-in" aria-labelledby="welcome-title">
         <h2 id="welcome-title">ようこそ、サウンドテーブルテニスへ</h2>
@@ -68,10 +70,7 @@
                 <option value="black-on-white">白背景・黒文字（白黒反転）</option>
                 <option value="yellow-on-black">黒背景・黄色文字</option>
               </select>
-              <span class="select-value" aria-hidden="true">
-                <span>標準（ダークカラー）</span><span>黒背景・白文字</span>
-                <span>白背景・黒文字（白黒反転）</span><span>黒背景・黄色文字</span>
-              </span>
+              <span class="select-value" aria-hidden="true"></span>
             </div>
           </div>
           <div class="display-setting">
@@ -84,10 +83,7 @@
                 <option value="extra-large">特大（150%）</option>
                 <option value="largest">最大（200%）</option>
               </select>
-              <span class="select-value" aria-hidden="true">
-                <span>標準（100%）</span><span>大（125%）</span>
-                <span>特大（150%）</span><span>最大（200%）</span>
-              </span>
+              <span class="select-value" aria-hidden="true"></span>
             </div>
           </div>
           <p id="display-settings-hint">選ぶとすぐに反映され、次回も同じ設定で開きます。文字の大きさはメニュー・得点・案内に適用されます。</p>
@@ -103,9 +99,7 @@
                 <option value="builtin">ゲームの内蔵音声</option>
                 <option value="screen-reader">スクリーンリーダー</option>
               </select>
-              <span class="select-value" aria-hidden="true">
-                <span>ゲームの内蔵音声</span><span>スクリーンリーダー</span>
-              </span>
+              <span class="select-value" aria-hidden="true"></span>
             </div>
           </div>
           <p id="speech-mode-hint">VoiceOver・TalkBack・NVDAなどを使用している場合は「スクリーンリーダー」を選んでください。案内は選んだ方式だけで読み上げます。球音や打球音はどちらでも鳴ります。中断メニューでも変更できます。</p>
@@ -123,6 +117,15 @@
             </div>
             <p id="speech-rate-hint" class="mobile-hint-text">1.0倍が標準速度です。スライダーまたは「遅くする」「速くする」で、0.5倍から2.0倍まで0.1倍ずつ調整できます。どの読み上げ方式でも内蔵音声の速度を保存できます。スクリーンリーダーの速さは、お使いのスクリーンリーダーで調整してください。</p>
           </div>
+        </fieldset>
+        <h3 class="settings-heading">練習</h3>
+        <fieldset class="display-settings-panel practice-panel">
+          <legend class="sr-only">練習</legend>
+          <div class="checkbox-container">
+            <input type="checkbox" id="chk-no-time-limit" aria-describedby="no-time-limit-hint">
+            <label for="chk-no-time-limit">サービスの時間制限をなくす（CPU対戦の練習用）</label>
+          </div>
+          <p id="no-time-limit-hint">「プレー」から10秒、「いきます」「はい」から5秒の制限をなくし、時間切れ（オーバータイム）で失点しなくなります。公式ルールとは異なります。オンライン対戦には適用しません。次回も同じ設定で開きます。</p>
         </fieldset>
         <button id="btn-enable-audio" class="btn btn-primary btn-large" autofocus>
           <span class="btn-text">ゲームを開始する</span>
@@ -169,17 +172,17 @@
         <h2 id="difficulty-title">CPUの難易度を選択</h2>
         <div class="difficulty-grid">
           <button id="btn-diff-easy" class="btn btn-menu btn-diff">
-            <span class="menu-icon">🐣</span>
+            <span class="menu-icon" aria-hidden="true">🐣</span>
             <span class="menu-title">簡単 (Easy)</span>
             <span class="menu-desc">ゆっくりした球と広い返球判定でラリーを練習。ラリーは双方の返球を合計8回まで。</span>
           </button>
           <button id="btn-diff-normal" class="btn btn-menu btn-diff">
-            <span class="menu-icon">⚔️</span>
+            <span class="menu-icon" aria-hidden="true">⚔️</span>
             <span class="menu-title">普通 (Normal)</span>
             <span class="menu-desc">コースを読んで動き、相手を左右に動かして得点する試合練習。ときどき遅い球も来ます。</span>
           </button>
           <button id="btn-diff-hard" class="btn btn-menu btn-diff">
-            <span class="menu-icon">🔥</span>
+            <span class="menu-icon" aria-hidden="true">🔥</span>
             <span class="menu-title">難しい (Hard)</span>
             <span class="menu-desc">CPUが速球と遅球を打ち分け。素早い移動と返球のタイミングが勝負です。</span>
           </button>
@@ -211,15 +214,15 @@
           </div>
           <button id="btn-join-room" class="btn btn-primary">ルームに入る / 対戦開始</button>
           <div class="lobby-hint">
-            💡 <strong>対戦の接続方法（場合別）</strong>:<br>
-            <strong>📱スマホ vs スマホ（同じWi-Fi内）</strong><br>
+            <span aria-hidden="true">💡</span> <strong>対戦の接続方法（場合別）</strong>:<br>
+            <strong><span aria-hidden="true">📱</span>スマホ vs スマホ（同じWi-Fi内）</strong><br>
             ① どちらか一方のPC（なければWi-Fiルーター上）で <code>stt.exe</code> を起動する<br>
             ② そのPCのIPアドレスを確認する（例: <code>192.168.1.15</code>）<br>
             ③ <strong>両方のスマホ</strong>の「サーバーアドレス」欄に <code>http://192.168.1.15:8080</code> と入力する<br>
             ④ 同じルームIDを入力して「ルームに入る」を押す<br>
             ⑤ 両スマホが<strong>同じ Wi-Fi</strong> に接続されていることを確認する<br>
             <br>
-            <strong>💻PC vs スマホ（同じWi-Fi内）</strong><br>
+            <strong><span aria-hidden="true">💻</span>PC vs スマホ（同じWi-Fi内）</strong><br>
             ① PCで <code>stt.exe</code> を起動する（PCはアドレス欄を空白のままでOK）<br>
             ② スマホの「サーバーアドレス」欄に <code>http://PCのIP:8080</code> と入力する
           </div>
@@ -236,7 +239,7 @@
         </div>
         <!-- エラー発生時に表示されるメッセージ領域 -->
         <div id="network-error-box" class="network-error-box hidden" role="alert" aria-live="assertive">
-          <span class="error-icon">⚠️</span>
+          <span class="error-icon" aria-hidden="true">⚠️</span>
           <p id="network-error-message" class="error-message-text"></p>
           <p id="network-error-countdown" class="error-countdown-text"></p>
         </div>
@@ -248,16 +251,16 @@
         <h2 id="play-title" class="sr-only">ゲームプレイ画面</h2>
         
         <!-- スコアボード -->
-        <div class="scoreboard" aria-hidden="true" role="timer" aria-label="スコアと試合状況">
+        <div class="scoreboard" aria-hidden="true">
           <div class="score-panel player-1">
             <div class="score-name" id="name-p1">Player 1 (自分)</div>
-            <div class="game-count" id="game-p1" style="font-size: 0.85em; color: #00f0ff; margin: 3px 0 6px; letter-spacing: 0.5px;">ゲーム獲得: 0</div>
+            <div class="game-count" id="game-p1">ゲーム獲得: 0</div>
             <div class="score-val" id="score-p1">0</div>
           </div>
           <div class="score-divider">:</div>
           <div class="score-panel player-2">
             <div class="score-name" id="name-p2">Player 2 (相手)</div>
-            <div class="game-count" id="game-p2" style="font-size: 0.85em; color: #ff007f; margin: 3px 0 6px; letter-spacing: 0.5px;">ゲーム獲得: 0</div>
+            <div class="game-count" id="game-p2">ゲーム獲得: 0</div>
             <div class="score-val" id="score-p2">0</div>
           </div>
         </div>
@@ -271,11 +274,11 @@
 
         <!-- ゲームの状態や操作指示を表示する領域 -->
         <div id="play-instructions" class="play-instructions" aria-hidden="true">
-          左右矢印キーでラケット移動。自分のサービスは「プレー」前に1～3キーまたはサーブ1～3ボタンで種類を選択。選択後はSpaceキーまたはゲーム画面のタップでアクション。
+          左右矢印キーでラケット移動。自分のサービスは「プレー」前に1～3キーまたはサーブ1～3ボタンで種類を選択。選択後はSpaceキーまたはゲーム画面のタップでアクション。Sキーで得点を確認。
         </div>
 
         <!-- ゲームプレイのレイアウトコンテナ -->
-        <div id="game-input-area" role="application" aria-label="プレイ操作">
+        <div id="game-input-area" role="application" aria-label="プレイ操作" tabindex="-1">
         <div class="game-play-layout">
           <div class="game-main-area">
             <!-- 3Dゲーム画面 (Canvas) -->
@@ -287,13 +290,16 @@
 
         </div>
 
-        <div class="play-controls" style="display: flex; gap: 15px; justify-content: center; flex-wrap: wrap;">
+        <div class="play-controls">
           <div id="serve-selection" role="group" aria-label="次のサーブを選択" hidden>
             <button id="btn-serve-1" type="button" class="btn btn-primary" disabled>サーブ1</button>
             <button id="btn-serve-2" type="button" class="btn btn-primary" disabled>サーブ2</button>
             <button id="btn-serve-3" type="button" class="btn btn-primary" disabled>サーブ3</button>
           </div>
-          <button id="btn-quit-game" class="btn btn-danger btn-small">中断メニュー</button>
+          <div class="play-buttons">
+            <button id="btn-score" type="button" class="btn btn-secondary btn-small" aria-keyshortcuts="S">得点</button>
+            <button id="btn-quit-game" class="btn btn-danger btn-small">中断メニュー</button>
+          </div>
         </div>
         </div>
 
@@ -305,6 +311,7 @@
             <button id="btn-cancel-quit" class="btn btn-primary">再開</button>
             <div class="quit-confirm-content">
               <p id="quit-confirm-message">再開、操作方法の確認、TOPへ戻ることができます。</p>
+              <p id="quit-confirm-score" class="quit-confirm-score"></p>
               <div class="display-setting">
                 <label for="select-paused-speech-mode">読み上げ方式</label>
                 <div class="select-control">
@@ -312,9 +319,7 @@
                     <option value="builtin">ゲームの内蔵音声</option>
                     <option value="screen-reader">スクリーンリーダー</option>
                   </select>
-                  <span class="select-value" aria-hidden="true">
-                    <span>ゲームの内蔵音声</span><span>スクリーンリーダー</span>
-                  </span>
+                  <span class="select-value" aria-hidden="true"></span>
                 </div>
               </div>
               <p id="paused-speech-mode-hint">VoiceOver・TalkBack・NVDAなどを使用している場合は「スクリーンリーダー」を選んでください。</p>
@@ -325,9 +330,9 @@
               </div>
               <p>難易度を選んで最初からやり直す</p>
               <div class="quit-confirm-stages" role="group" aria-label="戻るステージを選択">
-                <button id="btn-quit-easy" class="btn btn-diff result-difficulty-easy">🐣 簡単 (Easy)</button>
-                <button id="btn-quit-normal" class="btn btn-diff result-difficulty-normal">⚔️ 普通 (Normal)</button>
-                <button id="btn-quit-hard" class="btn btn-diff result-difficulty-hard">🔥 難しい (Hard)</button>
+                <button id="btn-quit-easy" class="btn btn-diff result-difficulty-easy"><span aria-hidden="true">🐣</span> 簡単 (Easy)</button>
+                <button id="btn-quit-normal" class="btn btn-diff result-difficulty-normal"><span aria-hidden="true">⚔️</span> 普通 (Normal)</button>
+                <button id="btn-quit-hard" class="btn btn-diff result-difficulty-hard"><span aria-hidden="true">🔥</span> 難しい (Hard)</button>
               </div>
             </div>
           </div>
@@ -338,22 +343,24 @@
       <section id="screen-help" class="game-card hidden" aria-labelledby="help-title">
         <h2 id="help-title">操作方法と公式ルール</h2>
         <div class="help-content">
-          <h3>🎮 操作キー</h3>
+          <h3><span aria-hidden="true">🎮</span> 操作キー</h3>
           <ul>
             <li><strong>左矢印キー (←)</strong>: ラケットを左に移動</li>
             <li><strong>右矢印キー (→)</strong>: ラケットを右に移動</li>
             <li><strong>1・2・3キー（テンキーも対応）</strong>: 自分がサーバーのとき、「プレー」前にサーブ1・2・3を事前選択。数字キーだけでは打ちません。</li>
             <li><strong>サーブ1・サーブ2・サーブ3ボタン</strong>: 選択中だけ表示される種類選択ボタン。スマートフォンはタップで選択できます。VoiceOver・TalkBackでは「サーブ1、ボタン」等をスワイプや探索で選び、ダブルタップして確定します。NVDAでも各ボタンを操作できます。</li>
             <li><strong>スペースキー (Space)</strong>: アクションの決定 (サーブの構え、レシーブの返事「はい」、サーブ打球、ラリー中の打ち返し)</li>
+            <li><strong>Sキー・得点ボタン</strong>: 現在の得点・ゲームカウント・サーブ権を読み上げ。得点の案内を聞き逃したときに使えます。スマートフォンでは、ゲーム画面の「得点」ボタンをタップ（VoiceOver・TalkBackではダブルタップ）します。中断メニューを開いたときにも得点を案内します。</li>
             <li><strong>エスケープキー (Esc)</strong>: プレイの中断</li>
+            <li><strong>練習（起動画面）</strong>: 「サービスの時間制限をなくす」をオンにすると、CPU対戦で「プレー」から10秒・「いきます」「はい」から5秒の制限がなくなり、オーバータイムで失点しません。公式ルールとは異なる練習用の設定です。</li>
             <li><strong>ゲーム画面のタップ</strong>: 準備、返事、サーブ、返球、得点後の待ち時間のスキップ。長押し不要のサーブです。</li>
             <li><strong>読み上げ方式</strong>: 起動画面・中断メニューで内蔵音声かスクリーンリーダーを選べます。球音と打球音は共通です。</li>
           </ul>
 
-          <h3>🏓 サウンドテーブルテニス (STT) とは？</h3>
+          <h3><span aria-hidden="true">🏓</span> サウンドテーブルテニス (STT) とは？</h3>
           <p>視覚障害者向けの卓球で、ボールの中に金属球が4個入っており、転がると「シャラシャラ」と音が鳴ります。ネットの下（テーブル面から4.2cmの隙間）を通してボールを交互に転がし合い、得点を競います。</p>
 
-          <h3>📜 試合のルール・流れ</h3>
+          <h3><span aria-hidden="true">📜</span> 試合のルール・流れ</h3>
           <ol>
             <li><strong>サーブ種類の事前選択（ゲーム操作）</strong>: 自分がサーバーになるたびにサーブ1～3を選択します。選択するまで「プレー」は宣告されず、選択時間は10秒制限に含まれません。確定後はそのサービスが終了するまで種類を変更できません。CPUサービス時は選択不要です。</li>
             <li><strong>審判の「プレー」宣告</strong>: プレイヤーサービスでは選択後、CPUサービスでは選択なしで宣告され、ここから10秒を計測します。</li>
@@ -363,31 +370,24 @@
             <li><strong>ラリー</strong>: 交互に打ち合います。ボールがパドルに近づいたタイミングでスペースキーを押して打ち返します。</li>
             <li><strong>得点判定</strong>: 打球が相手の守備コート内で「停止」するか、相手のエンドフレーム内側面に触れた後、最初に台面またはフレーム上面に当たれば「セーフ」となり、打った側のポイントになります。エンドフレームに触れずに飛び出した場合、内側面に触れず上面に直接当たって飛び出した場合、またはエンドフレーム後に台面・フレーム上面以外に当たった場合は「アウト」となり、相手のポイントになります。</li>
           </ol>
-          <p>「プレー」以降の準備・返事・実際のサービス実行・返球は、ゲーム画面のタップでも操作できます。プレイ中の操作ボタンは「中断メニュー」だけです。</p>
+          <p>「プレー」以降の準備・返事・実際のサービス実行・返球は、ゲーム画面のタップでも操作できます。プレイ中の操作ボタンは「得点」と「中断メニュー」だけです。</p>
           <p>CPU対戦ではサーブ1は安定寄り、2は中間、3は攻撃寄りで、1より2、2より3の方がサービスエースを狙いやすくなります。同じ種類ではEasyよりNormal、NormalよりHardの方がエースを狙いやすい設計ですが、HardでもCPUが返球する方が基本です。返球されれば通常ラリーになります。使用音源はserve1.m4a～serve3.m4aの3種類で、強いサーブ用の第4音源はありません。オンライン対戦にCPU用の確率補正は適用しません。</p>
         </div>
         <button id="btn-close-help" class="btn btn-secondary">メニューに戻る</button>
       </section>
     </main>
     <footer class="game-footer" id="game-footer">
-      <p>バージョン 3.31.60</p>
+      <p>バージョン 3.31.65</p>
       <p><a href="/support/">Sound Table Tennisを支援する</a><a href="https://github.com/makinakatsuta/stt">ソースコード・README</a> · <a href="https://github.com/makinakatsuta/stt/issues">不具合の報告</a></p>
-      <p>© 2026 Maki Nakatsuta. <a href="https://github.com/makinakatsuta/stt/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT ライセンス</a> に基づいて公開されています。</p>
+      <p>© 2026 Maki Nakatsuta. <a href="https://github.com/makinakatsuta/stt/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT ライセンス<span class="sr-only">（新しいタブで開きます）</span></a> に基づいて公開されています。</p>
     </footer>
   </div>
 
   <!-- WebAssembly とゲームのコアロジックスクリプトのインポート -->
   <script src="wasm_exec.js?v=3.31.49"></script>
-  <script>
-    const go = new Go();
-    WebAssembly.instantiateStreaming(fetch("main.wasm?v=3.31.58"), go.importObject).then((result) => {
-      go.run(result.instance);
-      console.log("Go WebAssembly Loaded Successfully!");
-    }).catch((err) => {
-      console.error("Failed to load Go WebAssembly:", err);
-    });
-  </script>
-  <script type="module" src="app.js?v=3.31.60"></script>
+  <script src="js/wasm-loader.js?v=3.31.65"></script>
+  <script src="js/load-error.js?v=3.31.65"></script>
+  <script type="module" src="app.js?v=3.31.65"></script>
   <script type="module" src="js/visitor-counter.js?v=3.31.49"></script>
 </body>
 </html>

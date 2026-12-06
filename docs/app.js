@@ -1,5 +1,5 @@
 // 変更後のモジュールを確実に読み込むため、リリースごとにバージョンを更新する。
-import { GameEngine } from './js/game-engine.js?v=3.31.60';
+import { GameEngine } from './js/game-engine.js?v=3.31.65';
 
 const bootstrap = () => {
   const enableAudioButton = document.getElementById('btn-enable-audio');
@@ -24,10 +24,8 @@ const bootstrap = () => {
     window.gameEngine = new GameEngine();
   } catch (error) {
     console.error('Game initialization failed:', error);
-    if (enableAudioButton) {
-      enableAudioButton.disabled = false;
-      enableAudioButton.title = '初期化エラー: ブラウザのコンソールを確認してください';
-    }
+    // 画面と読み上げで知らせる（title 属性は利用者に見えず、読み上げもされない）。
+    window.sttShowLoadError?.(error);
   }
 
   // Explicitly support Enter and Space on browsers that do not synthesize

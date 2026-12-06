@@ -17,6 +17,20 @@
   }
 
   document.addEventListener('DOMContentLoaded', () => {
+    // 閉じたプルダウンの値を折り返して見せる、見た目用の表示（aria-hidden）を option から作る。
+    // 選択中の1件だけを CSS（:has と nth-child）で表示する。選択肢の文言は HTML の option だけに書けばよい。
+    // data-contrast（本体の文字を透明にする条件）もこのスクリプトが付けるため、表示が空のまま文字が消えることはない。
+    for (const control of document.querySelectorAll('.select-control')) {
+      const select = control.querySelector('select');
+      const mirror = control.querySelector('.select-value');
+      if (!select || !mirror) continue;
+      mirror.replaceChildren(...[...select.options].map(option => {
+        const span = document.createElement('span');
+        span.textContent = option.textContent;
+        return span;
+      }));
+    }
+
     for (const setting of settings) {
       const select = document.getElementById(setting.id);
       if (!select) continue;

@@ -1,12 +1,33 @@
 import { CANVAS_WIDTH, PADDLE_WIDTH, BALL_RADIUS, Y_DEFENSE_P1, Y_DEFENSE_P2, STATE_SERVE_SELECT, STATE_PRE_SERVE_READY, STATE_PRE_SERVE_HEARD, STATE_SERVE_WAITING, STATE_RALLY, STATE_POINT_WON } from './constants.js?v=3.31.47';
 import { sounds } from './sound-system.js?v=3.31.59';
-import { narrator } from './speech-system.js?v=3.31.56';
+import { narrator } from './speech-system.js?v=3.31.65';
 import { readSetting, writeSetting } from './settings-storage.js?v=3.31.47';
-import { NORMAL_SERVE_SPEED_FACTOR, NORMAL_FAST_SERVE_CHANCE, NORMAL_FAST_SERVE_VY_MIN, NORMAL_FAST_SERVE_VY_MAX, HARD_FAST_SERVE_CHANCE, EASY_SERVE_VY_MIN, EASY_SERVE_VY_MAX, EASY_SERVE_VX_MIN, EASY_SERVE_VX_MAX, EASY_SERVE_SPEED_FACTOR, playerServeTargetX } from './engine-tuning.js?v=3.31.60';
+import { NORMAL_SERVE_SPEED_FACTOR, NORMAL_FAST_SERVE_CHANCE, NORMAL_FAST_SERVE_VY_MIN, NORMAL_FAST_SERVE_VY_MAX, HARD_FAST_SERVE_CHANCE, EASY_SERVE_VY_MIN, EASY_SERVE_VY_MAX, EASY_SERVE_VX_MIN, EASY_SERVE_VX_MAX, EASY_SERVE_SPEED_FACTOR, playerServeTargetX } from './engine-tuning.js?v=3.31.65';
 
 // 試合の進行：開始・得点表示・サーブの選択と手順・返球入力・得点・試合終了
 // GameEngine のメソッドとして game-engine.js で組み込まれる（this は GameEngine）。
+
+// 選手の応答時間（10秒・5秒）の起点を、案内が実際に流れ始めた時点へ後ろにずらせる上限。
+const RESPONSE_WINDOW_MAX_DELAY_MS = 1500;
+
 export class RulesMethods {
+  /**
+   * 案内を出し、その案内から始まる応答時間（「プレー」から10秒、「いきます」「はい」から5秒）の計測を始めます。
+   * CPU対戦では、前の案内の読み上げ待ちで持ち時間が減らないよう、案内が実際に流れ始めた時点を起点にします
+   * （内蔵音声は発声の開始、スクリーンリーダー方式は通知の書き込み）。後ろへずらすのは最大1.5秒で、縮めることはありません。
+   * オンライン対戦は相手と計測をそろえるため、従来どおり案内を出した時点から数えます。
+   */
+  speakAndStartResponseWindow(text, isReferee) {
+    this.stateStartTime = Date.now();
+    const token = this.responseWindowToken = (this.responseWindowToken || 0) + 1;
+    const onStart = this.mode !== 'cpu' ? null : () => {
+      if (token !== this.responseWindowToken || this.isGameplayPaused) return;
+      const limit = this.stateStartTime + RESPONSE_WINDOW_MAX_DELAY_MS;
+      this.stateStartTime = Math.max(this.stateStartTime, Math.min(Date.now(), limit));
+    };
+    narrator.speak(text, isReferee, false, onStart);
+  }
+
   // ==========================================================================
   // 7. ゲームプレイ制御 (ロジック・ステート)
   // ==========================================================================
@@ -72,7 +93,9 @@ export class RulesMethods {
       document.getElementById('name-p2').textContent = `CPU (${diffJp})`;
 
       // ゲーム開始時に音声でアナウンス
-      narrator.speak(`難易度、${diffJp}、で、CPU対戦を開始します。`, true);
+      // 練習用の設定がオンのときは、試合の開始時に一度だけ伝える。
+      const practiceNote = this.noServeTimeLimit ? 'サービスの時間制限なしの練習です。' : '';
+      narrator.speak(`難易度、${diffJp}、で、CPU対戦を開始します。${practiceNote}`, true);
     }
 
     // ループとタイマーの開始
@@ -107,6 +130,19 @@ export class RulesMethods {
     return this.isMyTurnToServe() ? 'あなた' : this.mode === 'cpu' ? 'CPU' : '対戦相手';
   }
 
+  /**
+   * 現在の得点・ゲームカウント・サーブ権を、自分から見た順で1文にまとめます。
+   * 得点の案内を聞き逃したときに、Sキーや中断メニューで確認するために使います。
+   */
+  getScoreSummary() {
+    const mine = this.mode === 'online' && this.role === 2 ? 'p2' : 'p1';
+    const theirs = mine === 'p1' ? 'p2' : 'p1';
+    const opponent = this.mode === 'online' ? '相手' : 'CPU';
+    const games = `ゲームカウント、あなた ${this.gameScores[mine]}、${opponent} ${this.gameScores[theirs]}。`;
+    if (this.matchOver) return `試合終了。${games}`;
+    return `得点、あなた ${this.scores[mine]}、${opponent} ${this.scores[theirs]}。${games}サーブは${this.getServerName()}です。`;
+  }
+
   updateServerDisplay() {
     const display = document.getElementById('current-server');
     if (display) display.textContent = `現在のサーブ：${this.getServerName()}`;
@@ -127,6 +163,24 @@ export class RulesMethods {
         element.removeAttribute('aria-hidden');
         element.removeAttribute('inert');
       }
+    }
+  }
+
+  /**
+   * PC（主な入力がマウスやタッチパッド）では、プレイ操作の領域へフォーカスを移します。
+   * role="application" の中にフォーカスがあると NVDA などが自動でフォーカスモードになり、
+   * 矢印キー・Space・Sキーがそのままゲームに届きます。
+   * タッチ端末（VoiceOver・TalkBack）では v3.31.44 の方針どおりフォーカスを動かさず、
+   * 直前の操作部品のフォーカスを外すだけにします。
+   */
+  releaseFocusToGame() {
+    const area = document.getElementById('game-input-area');
+    const isDesktopPointer = typeof globalThis.matchMedia === 'function'
+      && globalThis.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    if (isDesktopPointer && area) {
+      if (document.activeElement !== area) area.focus({ preventScroll: true });
+    } else {
+      document.activeElement?.blur?.();
     }
   }
 
@@ -159,7 +213,7 @@ export class RulesMethods {
     if (group) {
       // Release only a disappearing selection control before the announcement.
       if (!visible && [1, 2, 3].some(n => document.activeElement ===
-          document.getElementById(`btn-serve-${n}`))) document.activeElement?.blur?.();
+          document.getElementById(`btn-serve-${n}`))) this.releaseFocusToGame();
       group.hidden = !visible;
     }
   }
@@ -260,11 +314,10 @@ export class RulesMethods {
     if ((this.isMyTurnToServe() || this.mode === 'online') && this.selectedServeType == null) return;
     this.state = STATE_PRE_SERVE_READY;
     this.updateServeSelectionUI();
-    // 連続した speak() によるキャンセルを避け、サーブ権も一度に案内する。
-    narrator.speak(`${selection}プレー。${this.getServerName()}のサーブです。`, true);
     this.updateActionButton();
+    // 連続した speak() によるキャンセルを避け、サーブ権も一度に案内する。
     // 主審の「プレー」宣告を10秒計測の起点にする。
-    this.stateStartTime = Date.now();
+    this.speakAndStartResponseWindow(`${selection}プレー。${this.getServerName()}のサーブです。`, true);
 
     if (this.isMyTurnToServe()) {
       // 操作説明はヘルプで案内し、プレイ中は短いコールだけにする。
@@ -276,8 +329,8 @@ export class RulesMethods {
           if (this.state === STATE_PRE_SERVE_READY) {
             this.state = STATE_PRE_SERVE_HEARD;
             this.updateActionButton();
-            this.stateStartTime = Date.now();
-            narrator.speak("いきます", false);
+            // CPUの「いきます」から、選手が「はい」と答える5秒を数える。
+            this.speakAndStartResponseWindow("いきます", false);
           }
         }, 1200 + Math.random() * 800); // 1.2〜2.0秒後に発声
       }
@@ -324,8 +377,8 @@ export class RulesMethods {
             if (this.state === STATE_PRE_SERVE_HEARD) {
               this.state = STATE_SERVE_WAITING;
               this.updateActionButton();
-              this.stateStartTime = Date.now();
-              narrator.speak("はい", false);
+              // CPUの「はい」から、選手がサーブを打つ5秒を数える。
+              this.speakAndStartResponseWindow("はい", false);
             }
           }, 1000 + Math.random() * 800);
         }
@@ -698,15 +751,15 @@ export class RulesMethods {
         ? `<div class="match-result-next-label">次のステージを選択</div>
           <div class="match-result-difficulties" role="group" aria-label="次のステージを選択">
             <button class="btn btn-diff result-difficulty-easy" data-result-difficulty="easy">
-              <span class="menu-icon">🐣</span>
+              <span class="menu-icon" aria-hidden="true">🐣</span>
               <span class="menu-title">簡単 (Easy)</span>
             </button>
             <button class="btn btn-diff result-difficulty-normal" data-result-difficulty="normal">
-              <span class="menu-icon">⚔️</span>
+              <span class="menu-icon" aria-hidden="true">⚔️</span>
               <span class="menu-title">普通 (Normal)</span>
             </button>
             <button class="btn btn-diff result-difficulty-hard" data-result-difficulty="hard">
-              <span class="menu-icon">🔥</span>
+              <span class="menu-icon" aria-hidden="true">🔥</span>
               <span class="menu-title">難しい (Hard)</span>
             </button>
           </div>`
@@ -714,8 +767,8 @@ export class RulesMethods {
           <button id="btn-play-again" class="btn btn-primary">もう一度プレイ</button>
         </div>`;
 
-      instrEl.innerHTML = `<div class="match-result-overlay">
-        <div class="match-result-title">🏆 試合終了！</div>
+      instrEl.innerHTML = `<div class="match-result-overlay" role="region" aria-labelledby="match-result-title">
+        <h3 id="match-result-title" class="match-result-title"><span aria-hidden="true">🏆</span> 試合終了！</h3>
         <div class="match-result-winner">勝者: ${winnerName}</div>
         <div class="match-result-score">最終スコア ${this.gameScores.p1} - ${this.gameScores.p2}</div>
         ${nextMatchActions}
@@ -733,7 +786,7 @@ export class RulesMethods {
           this.difficulty = button.dataset.resultDifficulty;
           writeSetting('stt_last_difficulty', this.difficulty);
           instrEl.classList.add('hidden');
-          instrEl.innerHTML = '左右矢印キーでラケット移動。自分のサービスは「プレー」前に1～3キーまたはサーブ1～3ボタンで種類を選択。選択後はSpaceキーまたはゲーム画面のタップでアクション。';
+          instrEl.innerHTML = '左右矢印キーでラケット移動。自分のサービスは「プレー」前に1～3キーまたはサーブ1～3ボタンで種類を選択。選択後はSpaceキーまたはゲーム画面のタップでアクション。Sキーで得点を確認。';
           this.startNewMatch();
         });
       });
@@ -741,7 +794,7 @@ export class RulesMethods {
       if (btnPlayAgain) {
         btnPlayAgain.addEventListener('click', () => {
           instrEl.classList.add('hidden');
-          instrEl.innerHTML = '左右矢印キーでラケット移動。自分のサービスは「プレー」前に1～3キーまたはサーブ1～3ボタンで種類を選択。選択後はSpaceキーまたはゲーム画面のタップでアクション。'; // 元に戻す
+          instrEl.innerHTML = '左右矢印キーでラケット移動。自分のサービスは「プレー」前に1～3キーまたはサーブ1～3ボタンで種類を選択。選択後はSpaceキーまたはゲーム画面のタップでアクション。Sキーで得点を確認。'; // 元に戻す
 
           if (this.mode === 'online') {
             // Feature #13: オンライン対戦時は相手に rematch_accept を送信

@@ -1,0 +1,20 @@
+# 改行コードは OS の設定（core.autocrlf）に関係なく LF に統一する。
+# テストは LF を前提にしており、stt.exe は docs/ の Web 資産をそのまま埋め込むため、
+# Windows で CRLF に変換されるとテストが失敗し、配布物の中身も変わってしまう。
+* text=auto eol=lf
+
+# バイナリ（改行変換をしない）
+*.m4a binary
+*.mp3 binary
+*.wav binary
+*.ogg binary
+*.wasm binary
+*.exe binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.woff binary
+*.woff2 binary

@@ -29,7 +29,7 @@ async function verifyRateControls(page) {
     assert.equal(await slower.isDisabled(), rate === 0.5);
     assert.equal(await faster.isDisabled(), rate === 2.0);
     const settings = await page.evaluate(async () => {
-      const { narrator } = await import(document.querySelector('script[src*="app.js"]').src.replace(/app\.js.*$/, 'js/speech-system.js?v=3.31.69'));
+      const { narrator } = await import(document.querySelector('script[src*="app.js"]').src.replace(/app\.js.*$/, 'js/speech-system.js?v=3.31.71'));
       return { rate: narrator.speechRate, saved: localStorage.getItem('stt_speech_rate') };
     });
     assert.equal(settings.rate, rate);
@@ -101,7 +101,7 @@ async function verifySpeechRepeatedTests(page) {
   await page.selectOption('#select-speech-mode', 'builtin');
   const button = page.getByRole('button', { name: '読み上げをテスト', exact: true });
   await page.evaluate(async () => {
-    const { narrator } = await import('./js/speech-system.js?v=3.31.69');
+    const { narrator } = await import('./js/speech-system.js?v=3.31.71');
     narrator.stop('repeat-test-setup');
     const fixture = { narrator, originalSynth: narrator.synth, originalAndroid: narrator.isAndroid,
       spoken: [], cancels: 0, saved: localStorage.getItem('stt_speech_rate') };
@@ -165,7 +165,7 @@ async function verifySpeechRepeatedTests(page) {
 async function verifySpeechLifecycle(page) {
   await page.selectOption('#select-speech-mode', 'builtin');
   const result = await page.evaluate(async () => {
-    const { narrator } = await import('./js/speech-system.js?v=3.31.69');
+    const { narrator } = await import('./js/speech-system.js?v=3.31.71');
     narrator.stop('browser-test-setup');
     const original = narrator.synth;
     const android = narrator.isAndroid;

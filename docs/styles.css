@@ -532,6 +532,16 @@ body {
   margin-top: 10px;
 }
 
+/* 「得点」と「中断メニュー」を1つの並びにまとめる（スマホでは状況表示の行の右端に置く） */
+.play-buttons {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+/* .btn-secondary の上余白で2つのボタンの高さがずれないようにする */
+.play-buttons .btn { margin: 0; }
+
 /* 各選手の獲得ゲーム数（配色設定では全体の文字色で上書きされる） */
 .game-count {
   font-size: 0.85em;
@@ -1481,7 +1491,7 @@ html:not([data-text-size="standard"]) .dimension-guide-aside { width: 100%; }
   .match-result-overlay { padding: 16px 12px; }
 }
 
-/* Mobile status row: share the server line with the existing pause button.
+/* Mobile status row: share the server line with the score and pause buttons.
    Flatten only layout boxes; retain the native controls and DOM/focus order. */
 @media (max-width: 768px) {
   #screen-play {
@@ -1513,10 +1523,13 @@ html:not([data-text-size="standard"]) .dimension-guide-aside { width: 100%; }
     font-size: 1rem;
   }
 
-  #screen-play #btn-quit-game {
+  #screen-play .play-buttons {
     grid-column: 2;
     grid-row: 2;
     justify-self: end;
+  }
+
+  #screen-play .play-buttons .btn {
     width: auto;
     min-width: 44px;
     min-height: 44px;
@@ -1537,7 +1550,7 @@ html:not([data-text-size="standard"]) .dimension-guide-aside { width: 100%; }
 /* At 200% text on narrow phones, use full lines rather than a tall thin column. */
 @media (max-width: 400px) {
   html[data-text-size="largest"] #screen-play { grid-template-columns: minmax(0, 1fr); }
-  html[data-text-size="largest"] #screen-play #btn-quit-game { grid-column: 1; grid-row: 3; }
+  html[data-text-size="largest"] #screen-play .play-buttons { grid-column: 1; grid-row: 3; }
 }
 @media (max-width: 400px) {
   body { padding: 0; }
@@ -1599,3 +1612,27 @@ html:not([data-text-size="standard"]) .dimension-guide-aside { width: 100%; }
 /* The play area receives focus only so that NVDA enters focus mode on PC.
    It is not in the Tab order and covers the whole court, so no focus ring is drawn. */
 #game-input-area:focus { outline: none; }
+
+/* ゲームが遊べないときの知らせ。空のときは場所を取らない（通知を確実に届けるため display: none にはしない）。 */
+.load-error:not(:empty) {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 2px solid var(--color-danger);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  color: var(--text-main);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* Windows のコントラスト テーマ（強制カラーモード）では文字色が強制されるため、
+   透明にしたプルダウン本体の文字と見た目用の表示が重なる。ネイティブの表示に戻す。 */
+@media (forced-colors: active) {
+  .select-value { display: none; }
+  html[data-contrast] .select-control select {
+    position: static;
+    height: auto;
+    appearance: auto;
+    color: CanvasText !important;
+  }
+}

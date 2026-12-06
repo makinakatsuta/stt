@@ -87,7 +87,7 @@ const pg = game({ screens: { play: { classList: { contains: () => false } } }, s
 pause.call(pg);
 assert.equal(element('quit-confirm-score').textContent, pg.getScoreSummary());
 assert.ok(spoken.at(-1).text.startsWith('プレイを停止しました。得点、あなた 5、CPU 5。'));
-assert.match(html, /<strong>Sキー<\/strong>/, 'help lists the S key');
+assert.match(html, /<strong>Sキー・得点ボタン<\/strong>/, 'help lists the S key');
 
 // --- 3. 動きを減らす ---
 const reduced = css.match(/@media \(prefers-reduced-motion: reduce\) \{[\s\S]*?\n\}/);

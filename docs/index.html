@@ -16,8 +16,8 @@
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="サウンドテーブルテニス（STT）">
   <meta name="twitter:description" content="ボールの動きや音を使って遊ぶ卓球ゲーム。配色設定・音声案内・スクリーンリーダー操作を備え、CPU対戦はEasy・Normal・Hardから選べます。">
-  <script src="js/display-settings.js?v=3.31.63"></script>
-  <link rel="stylesheet" href="styles.css?v=3.31.63">
+  <script src="js/display-settings.js?v=3.31.64"></script>
+  <link rel="stylesheet" href="styles.css?v=3.31.64">
   <!-- Google Fonts から視認性が高く美しい Outfit フォントを読み込む -->
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=Noto+Sans+JP:wght@300;400;700&display=swap" rel="stylesheet">
 </head>
@@ -36,6 +36,8 @@
     </header>
 
     <main class="game-main">
+      <!-- ゲームが遊べないときの知らせ（js/load-error.js が書き込む）。通知が確実に届くよう、空のまま常に置いておく。 -->
+      <div id="load-error" class="load-error" role="alert"></div>
       <!-- 1. ウェルカム / オーディオ有効化画面 (Web Audio APIの自動再生ブロック解除用) -->
       <section id="screen-welcome" class="game-card fade-in" aria-labelledby="welcome-title">
         <h2 id="welcome-title">ようこそ、サウンドテーブルテニスへ</h2>
@@ -285,7 +287,10 @@
             <button id="btn-serve-2" type="button" class="btn btn-primary" disabled>サーブ2</button>
             <button id="btn-serve-3" type="button" class="btn btn-primary" disabled>サーブ3</button>
           </div>
-          <button id="btn-quit-game" class="btn btn-danger btn-small">中断メニュー</button>
+          <div class="play-buttons">
+            <button id="btn-score" type="button" class="btn btn-secondary btn-small" aria-keyshortcuts="S">得点</button>
+            <button id="btn-quit-game" class="btn btn-danger btn-small">中断メニュー</button>
+          </div>
         </div>
         </div>
 
@@ -336,7 +341,7 @@
             <li><strong>1・2・3キー（テンキーも対応）</strong>: 自分がサーバーのとき、「プレー」前にサーブ1・2・3を事前選択。数字キーだけでは打ちません。</li>
             <li><strong>サーブ1・サーブ2・サーブ3ボタン</strong>: 選択中だけ表示される種類選択ボタン。スマートフォンはタップで選択できます。VoiceOver・TalkBackでは「サーブ1、ボタン」等をスワイプや探索で選び、ダブルタップして確定します。NVDAでも各ボタンを操作できます。</li>
             <li><strong>スペースキー (Space)</strong>: アクションの決定 (サーブの構え、レシーブの返事「はい」、サーブ打球、ラリー中の打ち返し)</li>
-            <li><strong>Sキー</strong>: 現在の得点・ゲームカウント・サーブ権を読み上げ。得点の案内を聞き逃したときに使えます。スマートフォンでは中断メニューを開くと得点を確認できます。</li>
+            <li><strong>Sキー・得点ボタン</strong>: 現在の得点・ゲームカウント・サーブ権を読み上げ。得点の案内を聞き逃したときに使えます。スマートフォンでは、ゲーム画面の「得点」ボタンをタップ（VoiceOver・TalkBackではダブルタップ）します。中断メニューを開いたときにも得点を案内します。</li>
             <li><strong>エスケープキー (Esc)</strong>: プレイの中断</li>
             <li><strong>ゲーム画面のタップ</strong>: 準備、返事、サーブ、返球、得点後の待ち時間のスキップ。長押し不要のサーブです。</li>
             <li><strong>読み上げ方式</strong>: 起動画面・中断メニューで内蔵音声かスクリーンリーダーを選べます。球音と打球音は共通です。</li>
@@ -355,14 +360,14 @@
             <li><strong>ラリー</strong>: 交互に打ち合います。ボールがパドルに近づいたタイミングでスペースキーを押して打ち返します。</li>
             <li><strong>得点判定</strong>: 打球が相手の守備コート内で「停止」するか、相手のエンドフレーム内側面に触れた後、最初に台面またはフレーム上面に当たれば「セーフ」となり、打った側のポイントになります。エンドフレームに触れずに飛び出した場合、内側面に触れず上面に直接当たって飛び出した場合、またはエンドフレーム後に台面・フレーム上面以外に当たった場合は「アウト」となり、相手のポイントになります。</li>
           </ol>
-          <p>「プレー」以降の準備・返事・実際のサービス実行・返球は、ゲーム画面のタップでも操作できます。プレイ中の操作ボタンは「中断メニュー」だけです。</p>
+          <p>「プレー」以降の準備・返事・実際のサービス実行・返球は、ゲーム画面のタップでも操作できます。プレイ中の操作ボタンは「得点」と「中断メニュー」だけです。</p>
           <p>CPU対戦ではサーブ1は安定寄り、2は中間、3は攻撃寄りで、1より2、2より3の方がサービスエースを狙いやすくなります。同じ種類ではEasyよりNormal、NormalよりHardの方がエースを狙いやすい設計ですが、HardでもCPUが返球する方が基本です。返球されれば通常ラリーになります。使用音源はserve1.m4a～serve3.m4aの3種類で、強いサーブ用の第4音源はありません。オンライン対戦にCPU用の確率補正は適用しません。</p>
         </div>
         <button id="btn-close-help" class="btn btn-secondary">メニューに戻る</button>
       </section>
     </main>
     <footer class="game-footer" id="game-footer">
-      <p>バージョン 3.31.63</p>
+      <p>バージョン 3.31.64</p>
       <p><a href="/support/">Sound Table Tennisを支援する</a><a href="https://github.com/makinakatsuta/stt">ソースコード・README</a> · <a href="https://github.com/makinakatsuta/stt/issues">不具合の報告</a></p>
       <p>© 2026 Maki Nakatsuta. <a href="https://github.com/makinakatsuta/stt/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">MIT ライセンス</a> に基づいて公開されています。</p>
     </footer>
@@ -370,8 +375,9 @@
 
   <!-- WebAssembly とゲームのコアロジックスクリプトのインポート -->
   <script src="wasm_exec.js?v=3.31.49"></script>
-  <script src="js/wasm-loader.js?v=3.31.63"></script>
-  <script type="module" src="app.js?v=3.31.63"></script>
+  <script src="js/wasm-loader.js?v=3.31.64"></script>
+  <script src="js/load-error.js?v=3.31.64"></script>
+  <script type="module" src="app.js?v=3.31.64"></script>
   <script type="module" src="js/visitor-counter.js?v=3.31.49"></script>
 </body>
 </html>

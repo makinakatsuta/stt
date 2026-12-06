@@ -1,6 +1,6 @@
 import { CANVAS_WIDTH, PADDLE_WIDTH, STATE_MENU } from './constants.js?v=3.31.47';
 import { narrator } from './speech-system.js?v=3.31.56';
-import { MOTION_FILTER_ALPHA, MOTION_START_DEADZONE, MOTION_STOP_DEADZONE } from './engine-tuning.js?v=3.31.63';
+import { MOTION_FILTER_ALPHA, MOTION_START_DEADZONE, MOTION_STOP_DEADZONE } from './engine-tuning.js?v=3.31.64';
 
 // スマートフォンの傾き操作：センサーの許可・入力の平滑化・ラケット位置のリセット
 // GameEngine のメソッドとして game-engine.js で組み込まれる（this は GameEngine）。

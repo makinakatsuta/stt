@@ -151,7 +151,8 @@ GoとJavaScriptで開発しています。
 | `docs/js/display-settings.js` | 配色・文字サイズの復元（描画前に実行）と、プルダウンの見た目用表示の生成。選択肢の文言は HTML の `<option>` だけに書く |
 | `docs/js/wasm-loader.js` | `main.wasm` の読み込み（`main.wasm` を更新したら `?v=` も更新する） |
 | `docs/js/load-error.js` | ゲームが起動できないときの知らせ（画面表示とスクリーンリーダー通知）。`app.js` より前に通常のスクリプトとして読み込む |
-| `docs/js/game-engine.js` | ゲーム本体（初期化・画面切り替え・キー入力・中断・ゲームループ） |
+| `docs/js/game-engine.js` | ゲーム本体（初期化・画面切り替え・中断・ゲームループ）。機能ごとのファイル（`engine-*.js`）のメソッドを組み込む |
+| `docs/js/engine-settings.js`／`engine-menus.js`／`engine-input.js` | 設定欄（音声・傾き操作・練習）／各画面のボタン／プレイ中のタップ・キー入力とタブ切り替え |
 | `docs/js/engine-rules.js` | 試合の進行（サーブの手順・得点・試合終了） |
 | `docs/js/engine-physics.js` | 物理計算とCPUの動き（JS版。WASMが使えるときは `main.wasm` を優先） |
 | `docs/js/engine-tuning.js` | 難易度ごとの調整値 |

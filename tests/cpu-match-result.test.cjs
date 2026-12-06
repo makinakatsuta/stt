@@ -4,7 +4,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { engineScript } = require('./helpers/load-engine.cjs');
+const { engineScript, engineSource } = require('./helpers/load-engine.cjs');
 
 const html = fs.readFileSync('docs/index.html', 'utf8');
 const ORIGINAL_INSTRUCTIONS = html.match(/<div id="play-instructions"[^>]*>\s*([^<]*?)\s*<\/div>/)[1];
@@ -124,7 +124,7 @@ for (const [difficulty, title] of [['easy', '簡単 \\(Easy\\)'], ['normal', '�
 }
 
 // CPU対戦を選んだとき、前回の難易度にフォーカスし、案内でも伝える（ソースで確認）。
-const engine = fs.readFileSync('docs/js/game-engine.js', 'utf8');
+const engine = engineSource();
 assert.match(engine, /this\.changeScreen\('difficulty',\s*lastDifficulty \? document\.getElementById\(`btn-diff-\$\{lastDifficulty\}`\) : null\)/);
 assert.match(engine, /前回は\$\{this\.difficultyLabel\(lastDifficulty\)\}でした。/);
 assert.match(engine, /preferredFocus \|\| this\.screens\[key\]\.querySelector/);

@@ -23,7 +23,6 @@ const context = vm.createContext({ document, window: {}, Date: { now: () => now 
 const source = engineSource();
 vm.runInContext(fs.readFileSync('docs/js/constants.js', 'utf8').replace(/export \{[^}]+\};/, '') + '\n' +
   engineScript() + '\nglobalThis.Engine = GameEngine;', context);
-vm.runInContext(source.match(/    const isControl = .*;/)[0], context);
 const keyStart = source.indexOf("    document.addEventListener('keydown'");
 const bindKeyboard = vm.runInContext('(function(){' + source.slice(keyStart,
   source.indexOf('    // ウィンドウ切り替え', keyStart)) + '\n})', context);

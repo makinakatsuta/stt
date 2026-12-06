@@ -25,7 +25,6 @@ const context = vm.createContext({
 });
 vm.runInContext(fs.readFileSync('docs/js/constants.js', 'utf8').replace(/export \{[^}]+\};/, '') + '\n' +
   engineScript() + '\nglobalThis.Engine = GameEngine;', context);
-vm.runInContext(source.match(/    const isControl = .*;/)[0], context);
 
 function game(props = {}) {
   const g = Object.create(context.Engine.prototype);

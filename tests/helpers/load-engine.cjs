@@ -13,6 +13,9 @@ const ENGINE_FILES = [
   'engine-physics.js',
   'engine-render.js',
   'engine-motion.js',
+  'engine-settings.js',
+  'engine-input.js',
+  'engine-menus.js',
   'game-engine.js',
 ];
 

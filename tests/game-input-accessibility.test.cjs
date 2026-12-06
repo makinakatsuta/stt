@@ -28,7 +28,7 @@ const context = vm.createContext({
   narrator: { speak: () => speech++ }
 });
 vm.runInContext(fs.readFileSync('docs/js/constants.js', 'utf8').replace(/export \{[^}]+\};/, ''), context);
-vm.runInContext(source.match(/    const isControl = .*;/)[0], context);
+vm.runInContext(source.match(/^const isControl = .*;$/m)[0], context);
 const state = name => vm.runInContext(name, context);
 const game = { state: state('STATE_RALLY'), screens: { play, help }, keys: {},
   handleActionInput: () => actions++, isMyTurnToServe: () => true,
@@ -37,7 +37,7 @@ function bind(start, end) {
   const fragment = source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
   vm.runInContext('(function(){' + fragment + '\n})', context).call(game);
 }
-bind('    const screenPlay =', '    // 1. オーディオ有効化ボタン');
+bind('    const screenPlay =', '\n  }\n');
 assert.equal(play.style.touchAction, 'pan-y pinch-zoom', 'allow scrolling and pinch zoom in long game screens');
 bind("    document.addEventListener('keydown'", '    // ウィンドウ切り替え');
 function event(target = court, props = {}) {
@@ -162,7 +162,7 @@ assert.ok(html.match(/id="game-canvas"[^>]*aria-hidden="true"/));
 assert.ok(!html.match(/id="sr-announcer"[^>]*aria-hidden/));
 // Legacy touch fallback also accepts a tap and preserves drag detection.
 context.window.PointerEvent = undefined;
-bind('    const screenPlay =', '    // 1. オーディオ有効化ボタン');
+bind('    const screenPlay =', '\n  }\n');
 let before = actions;
 documentListeners.get('touchstart')(event(court, { touches: [{ clientX: 20, clientY: 20 }] }));
 documentListeners.get('touchend')(event(court, { changedTouches: [{ clientX: 20, clientY: 20 }] }));

@@ -60,7 +60,7 @@ assert.equal(spoken.length, 2);
 assert.equal(released, 1);
 
 // ボタンへのタップ・クリックは、ゲーム画面のタップ（打球）として扱わない。
-const isControlSource = source.match(/    const isControl = .*;/)[0];
+const isControlSource = source.match(/^const isControl = .*;$/m)[0];
 assert.match(isControlSource, /closest\?\.\('button,/);
 
 console.log('Passed score button markup, mobile placement, readout and focus handling without triggering a swing.');
